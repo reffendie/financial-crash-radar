@@ -1,0 +1,83 @@
+// Mirrors backend/app/schemas.py — keep in sync.
+
+export type Band = "low" | "elevated" | "high" | "severe";
+export type Group = "trigger" | "fragility";
+
+export interface IndicatorReading {
+  key: string;
+  name: string;
+  group: Group;
+  weight: number;
+  unit: string;
+  description: string;
+  score: number | null;
+  value: number | null;
+}
+
+export interface RiskLatest {
+  date: string;
+  score: number | null;
+  band: Band | null;
+  coverage: number;
+  trigger_score: number | null;
+  fragility_score: number | null;
+  spx: number | null;
+  change_1m: number | null;
+  alert_threshold: number;
+  data_source: "live" | "demo";
+  indicators: IndicatorReading[];
+}
+
+export interface HistoryPoint {
+  date: string;
+  score: number | null;
+  spx: number | null;
+}
+
+export interface RunStatus {
+  id: number;
+  status: "running" | "success" | "failed";
+  trigger: string;
+  data_source: string;
+  started_at: string;
+  finished_at: string | null;
+  rows_written: number;
+  error: string | null;
+}
+
+export interface Status {
+  running: boolean;
+  data_source: string;
+  scheduler_enabled: boolean;
+  next_scheduled_run: string | null;
+  last_run: RunStatus | null;
+}
+
+export interface ThresholdStat {
+  threshold: number;
+  pct_time_signaled: number;
+  precision: number | null;
+  recall: number | null;
+  lift: number | null;
+}
+
+export interface Episode {
+  peak_date: string;
+  trough_date: string;
+  drawdown_pct: number;
+  score_at_peak: number | null;
+  max_score_before_trough: number | null;
+  first_alert_date: string | null;
+  lead_days: number | null;
+}
+
+export interface Backtest {
+  horizon_days: number;
+  event_drawdown_pct: number;
+  alert_threshold: number;
+  period_start: string | null;
+  period_end: string | null;
+  base_rate_pct: number | null;
+  thresholds: ThresholdStat[];
+  episodes: Episode[];
+}

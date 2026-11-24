@@ -1,0 +1,161 @@
+"""REST endpoints consumed by the React dashboard."""
+
+from __future__ import annotations
+
+import contextlib
+import threading
+from collections.abc import Iterator
+from datetime import date, timedelta
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.config import Settings
+from app.db import PipelineRun, RiskScore
+from app.indicators import INDICATORS
+from app.schemas import HistoryPoint, IndicatorReading, RiskLatest, RunStatus, Status
+from app.services.pipeline import PipelineBusyError, PipelineService
+
+router = APIRouter(prefix="/api")
+
+
+def get_session(request: Request) -> Iterator[Session]:
+    session = request.app.state.session_factory()
+    try:
+        yield session
+    finally:
+        session.close()
+
+
+def get_settings(request: Request) -> Settings:
+    return request.app.state.settings
+
+
+def get_pipeline(request: Request) -> PipelineService:
+    return request.app.state.pipeline
+
+
+SessionDep = Annotated[Session, Depends(get_session)]
+SettingsDep = Annotated[Settings, Depends(get_settings)]
+PipelineDep = Annotated[PipelineService, Depends(get_pipeline)]
+
+
+def _latest_run(session: Session) -> PipelineRun | None:
+    return session.scalars(select(PipelineRun).order_by(PipelineRun.id.desc()).limit(1)).first()
+
+
+def _last_success(session: Session) -> PipelineRun | None:
+    stmt = (
+        select(PipelineRun)
+        .where(PipelineRun.status == "success")
+        .order_by(PipelineRun.id.desc())
+        .limit(1)
+    )
+    return session.scalars(stmt).first()
+
+
+@router.get("/health")
+def health() -> dict[str, str]:
+    return {"status": "ok"}
+
+
+@router.get("/status", response_model=Status)
+def get_status(
+    request: Request, session: SessionDep, settings: SettingsDep, pipeline: PipelineDep
+) -> Status:
+    scheduler = getattr(request.app.state, "scheduler", None)
+    job = scheduler.get_job("daily_pipeline") if scheduler else None
+    run = _latest_run(session)
+    return Status(
+        running=pipeline.is_running,
+        data_source=settings.data_source,
+        scheduler_enabled=job is not None,
+        next_scheduled_run=job.next_run_time if job else None,
+        last_run=RunStatus.model_validate(run, from_attributes=True) if run else None,
+    )
+
+
+@router.get("/risk/latest", response_model=RiskLatest)
+def risk_latest(session: SessionDep, settings: SettingsDep) -> RiskLatest:
+    latest = session.scalars(
+        select(RiskScore).where(RiskScore.score.is_not(None)).order_by(RiskScore.date.desc())
+    ).first()
+    if latest is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "No risk data yet. Run the pipeline first.")
+    month_ago = session.scalars(
+        select(RiskScore)
+        .where(RiskScore.date <= latest.date - timedelta(days=30), RiskScore.score.is_not(None))
+        .order_by(RiskScore.date.desc())
+    ).first()
+    run = _last_success(session)
+    indicators = [
+        IndicatorReading(
+            key=i.key,
+            name=i.name,
+            group=i.group,
+            weight=i.weight,
+            unit=i.unit,
+            description=i.description,
+            score=latest.components.get(i.key, {}).get("score"),
+            value=latest.components.get(i.key, {}).get("value"),
+        )
+        for i in INDICATORS
+    ]
+    return RiskLatest(
+        date=latest.date,
+        score=latest.score,
+        band=latest.band,
+        coverage=latest.coverage,
+        trigger_score=latest.trigger_score,
+        fragility_score=latest.fragility_score,
+        spx=latest.spx,
+        change_1m=None
+        if month_ago is None or latest.score is None or month_ago.score is None
+        else round(latest.score - month_ago.score, 1),
+        alert_threshold=settings.alert_threshold,
+        data_source=run.data_source if run else settings.data_source,
+        indicators=indicators,
+    )
+
+
+@router.get("/risk/history", response_model=list[HistoryPoint])
+def risk_history(
+    session: SessionDep,
+    start: date | None = None,
+    end: date | None = None,
+    max_points: Annotated[int, Query(ge=50, le=20000)] = 2000,
+) -> list[HistoryPoint]:
+    stmt = select(RiskScore.date, RiskScore.score, RiskScore.spx).order_by(RiskScore.date)
+    if start:
+        stmt = stmt.where(RiskScore.date >= start)
+    if end:
+        stmt = stmt.where(RiskScore.date <= end)
+    rows = session.execute(stmt).all()
+    step = max(1, -(-len(rows) // max_points))  # ceil division
+    sampled = rows[::step]
+    if rows and sampled[-1] != rows[-1]:
+        sampled.append(rows[-1])  # always include the latest point
+    return [HistoryPoint(date=r.date, score=r.score, spx=r.spx) for r in sampled]
+
+
+@router.get("/backtest")
+def backtest(session: SessionDep) -> dict:
+    run = _last_success(session)
+    if run is None or run.backtest is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "No backtest yet. Run the pipeline first.")
+    return run.backtest
+
+
+@router.post("/refresh", status_code=status.HTTP_202_ACCEPTED)
+def refresh(pipeline: PipelineDep) -> dict[str, str]:
+    if pipeline.is_running:
+        raise HTTPException(status.HTTP_409_CONFLICT, "A refresh is already running")
+
+    def _target() -> None:
+        with contextlib.suppress(PipelineBusyError):
+            pipeline.run(trigger="manual")
+
+    threading.Thread(target=_target, name="manual-refresh", daemon=True).start()
+    return {"status": "started"}

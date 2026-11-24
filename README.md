@@ -1,1 +1,141 @@
-# financial-crash-radar
+# Crash Radar
+
+A stock-market stress early-warning system. It pulls free market and economic data every
+trading day, scores 9 warning signals that have historically come before major drawdowns,
+combines them into a single **0–100 crash-risk score**, backtests that score against every
+20%+ bear market since 1990, and shows everything on a React dashboard.
+
+> **Read this first.** No system can reliably predict crashes. High scores have often been
+> followed by calm markets, and some crashes (e.g. the 2020 COVID crash) started from low
+> readings. Treat the score as a gauge of *current risk conditions*, not a forecast of
+> *when*. This is not investment advice.
+
+## Architecture
+
+```
+frontend/  React 18 + TypeScript + Vite + Recharts      → dashboard (port 5173)
+backend/   Python 3.11+ FastAPI + pandas + SQLAlchemy   → API, risk engine, scheduler (port 8000)
+             app/data/        FRED + Yahoo Finance clients, synthetic demo source
+             app/engine/      point-in-time alignment, composite scoring, backtest
+             app/indicators/  the 9 indicator definitions (one place to tune/add signals)
+             app/services/    pipeline orchestration + daily APScheduler job
+             app/api/         REST endpoints
+             tests/           pytest suite (runs fully offline on demo data)
+```
+
+Data flow: `fetch → align (with publication lags, no look-ahead) → score → backtest → SQLite → API → dashboard`
+
+## Quick start
+
+**Prerequisites:** Python 3.11+, Node 18+, and a free FRED API key
+(https://fred.stlouisfed.org/docs/api/api_key.html; takes about a minute).
+
+```bash
+# 1. Backend
+cd backend
+python -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
+pip install -r requirements-dev.txt
+cp .env.example .env                                   # then paste your FRED_API_KEY into .env
+uvicorn app.main:app --reload --port 8000
+
+# 2. Frontend (new terminal)
+cd frontend
+npm install
+npm run dev                                            # open http://localhost:5173
+```
+
+On first start the backend sees an empty database and downloads ~35 years of data in the
+background (about a minute). The dashboard shows progress and fills in when it's done.
+
+**No API key yet?** Set `DATA_SOURCE=demo` in `backend/.env` to run the whole system on
+synthetic data. The dashboard shows a yellow **DEMO DATA** badge so it can't be mistaken
+for real readings.
+
+Interactive API docs: http://localhost:8000/docs
+
+## The indicators
+
+| Group | Indicator | Source | Weight | Calm → stress |
+|---|---|---|---|---|
+| Trigger | Volatility (VIX) | Yahoo `^VIX` | 15% | 15 → 35 |
+| Trigger | Volatility term structure | `^VIX / ^VIX3M` | 10% | 0.88 → 1.05 (backwardation) |
+| Trigger | Credit spreads | FRED `BAA10Y` | 15% | level 2.0→3.5% and 3-month widening 0→0.75pp |
+| Trigger | Financial conditions | FRED `NFCI` | 10% | −0.5 → +0.5 |
+| Trigger | Market trend | Yahoo `^GSPC` | 15% | vs 200-day avg +5%→−10%; drawdown −3%→−20% |
+| Fragility | Yield curve | FRED `T10Y3M` | 12% | inversion +0.5→−1.0%, plus a re-steepening-after-inversion signal |
+| Fragility | Labor market (Sahm rule) | FRED `SAHMREALTIME` | 8% | 0 → 0.5 |
+| Fragility | Valuation (market cap / GDP) | FRED `NCBEILQ027S`, `GDP` | 10% | expanding historical percentile 50th → 95th |
+| Fragility | Market breadth | Yahoo `RSP / SPY` | 5% | 6-month relative change 0 → −8% |
+
+Each indicator becomes a 0–100 sub-score. The composite is the weighted average of the
+sub-scores that have data, with weights renormalised (e.g. `^VIX3M` only starts in 2006).
+**Coverage** shows how much of the total weight had data. If coverage is below 50%, no
+score is shown.
+
+Bands: **Low** < 25 ≤ **Elevated** < 50 ≤ **High** < 70 ≤ **Severe**.
+
+To tune or add a signal, edit `backend/app/indicators/definitions.py`. Each indicator is a
+small pure function plus a metadata entry, and a test checks that the weights still sum to 1.
+
+## Backtest methodology
+
+* **Point-in-time:** each series is shifted forward by its publication lag before
+  alignment. For example, quarterly GDP isn't used until about 120 days after its reference
+  date, and nothing is back-filled.
+* **Threshold table:** for each threshold, the share of days the score was at or above it,
+  the *hit rate* (how often a 15%+ fall followed within 6 months), *events caught* (recall),
+  and *lift* (hit rate ÷ base rate).
+* **Episode table:** every 20%+ peak-to-trough decline, the score at the peak, the highest
+  score before the trough, and when the score first crossed the alert threshold relative to
+  the peak.
+
+Known limitations, worth reading before trusting the numbers:
+
+* FRED serves *revised* data. Macro series such as GDP were different when first published,
+  so the backtest is slightly optimistic for the fragility signals. ALFRED vintage data
+  would fix this.
+* The thresholds and weights are hand-set from well-known historical behaviour, not
+  fitted. That avoids overfitting but isn't optimised. With only about 6 bear markets since
+  1990, any fitted model would be badly overfit.
+* Trigger signals tend to *confirm* sell-offs at or just after the peak. The slow
+  fragility signals are what give earlier warning, and they also stay high for long
+  stretches.
+
+## Daily schedule
+
+APScheduler runs the pipeline Monday–Friday at **18:30 America/New_York**, after the US
+close and once FRED has updated. Change this with `SCHEDULE_HOUR`, `SCHEDULE_MINUTE` and
+`SCHEDULE_TIMEZONE`. The scheduler runs inside the API process, so the backend has to stay
+running for the daily update to happen. Each run recomputes the full history, so data
+revisions are picked up, and is recorded in the `pipeline_runs` table. You can also click
+**Refresh now** in the dashboard or call `POST /api/refresh`.
+
+## API
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/api/health` | Liveness |
+| GET | `/api/status` | Running flag, last run, next scheduled run |
+| GET | `/api/risk/latest` | Latest composite, band, group scores, all indicator readings |
+| GET | `/api/risk/history?start=&end=&max_points=` | Daily score + S&P 500 (downsampled) |
+| GET | `/api/backtest` | Threshold stats and bear-market episodes |
+| POST | `/api/refresh` | Start a pipeline run (202; 409 if one is already running) |
+
+## Development
+
+```bash
+cd backend && pytest && ruff check . && ruff format --check .   # 18 tests, offline
+cd frontend && npm run typecheck && npm run build
+```
+
+`make dev-backend`, `make dev-frontend`, `make test` and `make demo` are shortcuts.
+`docker compose up` runs the backend in a container with a persistent data volume.
+
+## Ideas for next steps
+
+* Email/Slack alerts when the score crosses the threshold (the pipeline already knows the
+  previous and new values)
+* ALFRED vintage data for a fully point-in-time backtest
+* More signals: put/call ratio, margin debt (FINRA), high-yield OAS, % of S&P stocks above
+  their 200-day average
+* Postgres instead of SQLite for multi-user deployment (only `DATABASE_URL` changes)

@@ -1,0 +1,90 @@
+from __future__ import annotations
+
+from datetime import date
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from app.data.demo import DemoDataSource
+from app.engine.backtest import find_bear_markets, forward_drawdown, run_backtest
+from app.engine.frame import build_frame
+from app.engine.scoring import band_for, compute_scores
+from app.indicators import INDICATORS
+from app.indicators.definitions import ramp
+
+
+def test_ramp_both_directions():
+    x = pd.Series([10.0, 15, 25, 35, 50])
+    assert ramp(x, 15, 35).tolist() == [0, 0, 50, 100, 100]
+    y = pd.Series([0.1, 0.0, -0.05, -0.1, -0.3])
+    assert ramp(y, 0.0, -0.1).round(6).tolist() == [0, 0, 50, 100, 100]
+
+
+def test_weights_sum_to_one():
+    assert sum(i.weight for i in INDICATORS) == pytest.approx(1.0)
+
+
+@pytest.mark.parametrize(
+    ("score", "band"),
+    [
+        (0, "low"),
+        (24.9, "low"),
+        (25, "elevated"),
+        (55, "high"),
+        (70, "severe"),
+        (100, "severe"),
+        (None, None),
+        (float("nan"), None),
+    ],
+)
+def test_bands(score, band):
+    assert band_for(score) == band
+
+
+def test_frame_applies_publication_lag_without_lookahead():
+    days = pd.bdate_range("2024-01-01", "2024-06-28")
+    spx = pd.Series(np.linspace(100, 110, len(days)), index=days)
+    gdp = pd.Series([100.0, 200.0], index=pd.to_datetime(["2024-01-01", "2024-04-01"]))
+    frame = build_frame({"spx": spx, "gdp": gdp})
+    # GDP for Q1 (dated Jan 1) has a 120-day lag -> not visible until ~Apr 30
+    assert frame.loc["2024-04-15", "gdp"] != frame.loc["2024-04-15", "gdp"]  # NaN
+    assert frame.loc["2024-05-01", "gdp"] == 100.0
+    assert frame.loc["2024-06-28", "gdp"] == 100.0  # Q2 value not public until late July
+
+
+def test_forward_drawdown():
+    spx = pd.Series([100, 90, 80, 120, 130, 140.0])
+    fwd = forward_drawdown(spx, horizon=2)
+    assert fwd.iloc[0] == pytest.approx(-0.2)  # min of next 2 = 80
+    assert np.isnan(fwd.iloc[-1])
+
+
+def test_find_bear_markets():
+    prices = pd.Series([100, 110, 80, 70, 90, 115, 120, 100, 119.0])
+    eps = find_bear_markets(prices, threshold=-0.2)
+    assert eps == [(1, 3, pytest.approx(70 / 110 - 1))]
+
+
+def test_demo_pipeline_scores_are_bounded_and_rise_in_stress():
+    raw = DemoDataSource(end=date(2026, 6, 30)).fetch(date(1990, 1, 1))
+    frame = build_frame(raw)
+    res = compute_scores(frame)
+    comp = res.composite.dropna()
+    assert comp.between(0, 100).all()
+    assert res.coverage.max() == pytest.approx(1.0)
+    # During demo crash windows the score must be far above its median
+    assert comp.max() > 70
+    assert comp.median() < 30
+    bt = run_backtest(res.composite, frame["spx"], 50)
+    assert bt["episodes"], "demo data contains bear markets"
+    assert {t["threshold"] for t in bt["thresholds"]} == {30, 40, 50, 60, 70}
+
+
+def test_missing_indicator_renormalises_weights():
+    raw = DemoDataSource(end=date(2026, 6, 30)).fetch(date(2010, 1, 1))
+    raw.pop("vix3m")
+    res = compute_scores(build_frame(raw))
+    assert res.scores["vix_term"].isna().all()
+    assert res.coverage.iloc[-1] == pytest.approx(0.90)
+    assert res.composite.dropna().between(0, 100).all()
