@@ -23,6 +23,8 @@ def create_app(settings: Settings | None = None, source_factory=make_data_source
     logging.basicConfig(
         level=settings.log_level, format="%(asctime)s %(levelname)s %(name)s: %(message)s"
     )
+    # httpx logs full request URLs at INFO, and FRED URLs carry the API key as a query param.
+    logging.getLogger("httpx").setLevel(logging.WARNING)
     log = logging.getLogger("crash_radar")
 
     @asynccontextmanager

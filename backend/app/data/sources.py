@@ -61,9 +61,16 @@ class FredClient:
                 return s.dropna()
             except (httpx.HTTPError, KeyError, ValueError) as exc:
                 last_error = exc
-                logger.warning("FRED %s attempt %d failed: %s", series_id, attempt, exc)
+                logger.warning(
+                    "FRED %s attempt %d failed: %s", series_id, attempt, self._redact(exc)
+                )
                 time.sleep(2**attempt)
-        raise DataSourceError(f"FRED series {series_id} failed: {last_error}")
+        raise DataSourceError(f"FRED series {series_id} failed: {self._redact(last_error)}")
+
+    def _redact(self, exc: Exception | None) -> str:
+        """httpx error messages include the request URL, which contains the API key."""
+        msg = str(exc)
+        return msg.replace(self._api_key, "***") if self._api_key else msg
 
 
 class LiveDataSource:
