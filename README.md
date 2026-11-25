@@ -1,6 +1,7 @@
-# Crash Radar
+# US Financial Crash Radar
 
-A stock-market stress early-warning system. It pulls free market and economic data every
+A US stock-market stress early-warning system (S&P 500, US Treasuries, US credit and US
+economic data). It pulls free market and economic data every
 trading day, scores 9 warning signals that have historically come before major drawdowns,
 combines them into a single **0–100 crash-risk score**, backtests that score against every
 20%+ bear market since 1990, and shows everything on a React dashboard.

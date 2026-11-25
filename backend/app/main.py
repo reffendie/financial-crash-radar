@@ -64,7 +64,7 @@ def create_app(settings: Settings | None = None, source_factory=make_data_source
             engine.dispose()
 
     app = FastAPI(
-        title="Crash Radar API",
+        title="US Financial Crash Radar API",
         version="0.1.0",
         description="Market-stress early-warning score. Not investment advice.",
         lifespan=lifespan,

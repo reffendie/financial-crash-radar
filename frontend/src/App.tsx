@@ -52,7 +52,7 @@ export default function App() {
         {backtest && <BacktestPanel bt={backtest} />}
       </main>
       <footer className="small muted">
-        Crash Radar estimates market stress from public data (FRED, Yahoo Finance). No model can reliably predict
+        US Financial Crash Radar estimates US market stress from public data (FRED, Yahoo Finance). No model can reliably predict
         crashes; high readings have often been followed by calm markets, and crashes can begin from low readings. This
         is not investment advice.
       </footer>

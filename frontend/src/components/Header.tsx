@@ -14,7 +14,7 @@ export function Header({ status, refreshing, onRefresh }: Props) {
       <a className="brand" href="#">
         <span className="logo" aria-hidden>◎</span>
         <div>
-          <h1>Crash Radar</h1>
+          <h1>US Financial Crash Radar</h1>
           <span className="small">Market-stress early-warning system</span>
         </div>
         {status?.data_source === "demo" && <span className="badge demo">DEMO DATA</span>}

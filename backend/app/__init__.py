@@ -1,1 +1,1 @@
-"""Crash Radar backend: market-stress early-warning system."""
+"""US Financial Crash Radar backend: US market-stress early-warning system."""
