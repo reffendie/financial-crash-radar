@@ -8,3 +8,6 @@ backend/data/
 .ruff_cache/
 node_modules/
 frontend/dist/
+
+# Local review notes (e.g. AI code reviews); not part of the repo
+review/
