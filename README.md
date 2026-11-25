@@ -100,7 +100,8 @@ it when you change a threshold, window or weight.
   median S&P 500 return over the next 6 and 12 months (shown in the help panel).
 * **Episode table:** every 20%+ peak-to-trough decline, the score at the peak, the highest
   score before the trough, and when the score first crossed the alert threshold relative to
-  the peak.
+  the peak. An alert only counts once the score stays at or above the threshold for 3 trading
+  days in a row, so one-day spikes aren't credited as early warnings.
 
 Known limitations, worth reading before trusting the numbers:
 

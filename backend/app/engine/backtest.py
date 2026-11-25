@@ -21,6 +21,9 @@ HORIZON_DAYS = 126  # ~6 months of trading days
 EVENT_DRAWDOWN = -0.15
 BEAR_DRAWDOWN = -0.20
 LOOKBACK_DAYS = 252  # how far before a peak an alert can count as "early warning"
+# An alert only counts once the score has stayed at/above the threshold this many trading
+# days in a row, so one-day spikes aren't credited as early warnings.
+ALERT_PERSIST_DAYS = 3
 YEAR_DAYS = 252
 # Score bands for the band table (lower bound inclusive). Matches the dashboard bands, with
 # "high" split at 60 because 50-60 and 60-70 behave differently.
@@ -157,16 +160,29 @@ def find_bear_markets(
     return episodes
 
 
+def sustained_alerts(
+    score: pd.Series, threshold: float, min_days: int = ALERT_PERSIST_DAYS
+) -> pd.Series:
+    """True on days that belong to a run of >= `min_days` consecutive days at/above threshold."""
+    above = score >= threshold
+    run_id = (above != above.shift()).cumsum()
+    run_len = above.groupby(run_id).transform("size")
+    return above & (run_len >= min_days)
+
+
 def episodes(score: pd.Series, spx: pd.Series, alert_threshold: float) -> list[Episode]:
     spx = spx.dropna()
     score = score.reindex(spx.index)
+    sustained = sustained_alerts(score, alert_threshold)
     dates = spx.index
     out = []
     for peak_i, trough_i, dd in find_bear_markets(spx):
         if score.iloc[: trough_i + 1].notna().sum() == 0:
             continue  # no score history yet for this episode
-        window = score.iloc[max(0, peak_i - LOOKBACK_DAYS) : trough_i + 1]
-        alerts = window[window >= alert_threshold]
+        lo = max(0, peak_i - LOOKBACK_DAYS)
+        window = score.iloc[lo : trough_i + 1]
+        flags = sustained.iloc[lo : trough_i + 1]
+        alerts = window[flags]
         first_alert = alerts.index[0] if not alerts.empty else None
         lead = None
         if first_alert is not None:

@@ -4,6 +4,7 @@ from datetime import date
 
 from fastapi.testclient import TestClient
 
+from app.api.routes import downsample_min_max
 from app.config import Settings
 from app.data.sources import DataSourceError
 from app.main import create_app
@@ -60,3 +61,15 @@ def test_failed_run_is_recorded(tmp_path):
         st = wait_for_pipeline(c)
         assert st["last_run"]["status"] == "failed"
         assert "FRED_API_KEY" in st["last_run"]["error"]
+
+
+def test_downsampling_keeps_short_spikes():
+    from types import SimpleNamespace
+
+    rows = [SimpleNamespace(score=10.0) for _ in range(10_000)]
+    rows[4321] = SimpleNamespace(score=95.0)  # a one-day spike
+    rows[0] = SimpleNamespace(score=None)  # unscored early history
+    out = downsample_min_max(rows, 1000, key=lambda r: r.score)
+    assert len(out) <= 1001
+    assert rows[4321] in out
+    assert out[-1] is rows[-1]

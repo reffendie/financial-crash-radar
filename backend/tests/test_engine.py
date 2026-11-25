@@ -7,7 +7,14 @@ import pandas as pd
 import pytest
 
 from app.data.demo import DemoDataSource
-from app.engine.backtest import band_stats, find_bear_markets, forward_drawdown, run_backtest
+from app.engine.backtest import (
+    band_stats,
+    episodes,
+    find_bear_markets,
+    forward_drawdown,
+    run_backtest,
+    sustained_alerts,
+)
 from app.engine.frame import build_frame
 from app.engine.scoring import band_for, compute_scores
 from app.indicators import INDICATORS
@@ -170,3 +177,30 @@ def test_valuation_moves_daily_with_the_market():
     ratio = value / frame["spx"].reindex(value.index)
     changed = ratio.pct_change().abs() > 1e-9  # ...and only because the S&P 500 moved
     assert changed.mean() < 0.05
+
+
+def test_sustained_alerts_ignore_short_spikes():
+    score = pd.Series([10, 60, 10, 55, 56, 57, 58, 10, 70, 70.0])
+    assert sustained_alerts(score, 50, min_days=3).tolist() == [
+        False,
+        False,
+        False,
+        True,
+        True,
+        True,
+        True,
+        False,
+        False,
+        False,
+    ]
+
+
+def test_episode_lead_ignores_one_day_spike():
+    days = pd.bdate_range("2020-01-01", periods=400)
+    prices = np.concatenate([np.linspace(100, 120, 300), np.linspace(120, 80, 100)])
+    spx = pd.Series(prices, index=days)
+    score = pd.Series(10.0, index=days)
+    score.iloc[100] = 90  # one-day spike, 200 days before the peak (day 300, the last 120)
+    score.iloc[290:300] = 60  # sustained alert, 10 days before the peak
+    (ep,) = episodes(score, spx, alert_threshold=50)
+    assert ep.lead_days == 10

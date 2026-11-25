@@ -133,11 +133,33 @@ def risk_history(
     if end:
         stmt = stmt.where(RiskScore.date <= end)
     rows = session.execute(stmt).all()
-    step = max(1, -(-len(rows) // max_points))  # ceil division
-    sampled = rows[::step]
-    if rows and sampled[-1] != rows[-1]:
-        sampled.append(rows[-1])  # always include the latest point
+    sampled = downsample_min_max(rows, max_points, key=lambda r: r.score)
     return [HistoryPoint(date=r.date, score=r.score, spx=r.spx) for r in sampled]
+
+
+def downsample_min_max(rows: list, max_points: int, key) -> list:
+    """Keep each bucket's lowest- and highest-scoring rows (in date order) plus the last row.
+
+    Unlike taking every Nth row, short spikes above the alert threshold survive on long
+    charts. Returns at most `max_points + 1` rows.
+    """
+    if len(rows) <= max_points:
+        return list(rows)
+    buckets = max(1, max_points // 2)
+    size = -(-len(rows) // buckets)  # ceil division
+    out = []
+    for start in range(0, len(rows), size):
+        bucket = rows[start : start + size]
+        scored = [i for i, r in enumerate(bucket) if key(r) is not None]
+        if not scored:
+            out.append(bucket[0])
+            continue
+        lo = min(scored, key=lambda i: key(bucket[i]))
+        hi = max(scored, key=lambda i: key(bucket[i]))
+        out.extend(bucket[i] for i in sorted({lo, hi}))
+    if out[-1] is not rows[-1]:
+        out.append(rows[-1])  # always include the latest point
+    return out
 
 
 @router.get("/backtest")

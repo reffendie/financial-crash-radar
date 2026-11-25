@@ -214,6 +214,22 @@ export const INDICATOR_HELP: Record<string, IndicatorHelp> = {
   },
 };
 
+/**
+ * Names, groups and weights from definitions.py, used only when the backend can't be
+ * reached; normally the help panel uses the live values from the API.
+ */
+export const INDICATOR_FALLBACK: { key: string; name: string; group: "trigger" | "fragility"; weight: number; unit: string }[] = [
+  { key: "vix", name: "Volatility (VIX)", group: "trigger", weight: 0.15, unit: "index pts" },
+  { key: "vix_term", name: "Volatility term structure", group: "trigger", weight: 0.1, unit: "VIX / VIX3M" },
+  { key: "credit", name: "Credit spreads", group: "trigger", weight: 0.15, unit: "% (Baa - 10y)" },
+  { key: "fin_conditions", name: "Financial conditions (NFCI)", group: "trigger", weight: 0.1, unit: "index" },
+  { key: "trend", name: "Market trend", group: "trigger", weight: 0.15, unit: "% from 1y high" },
+  { key: "yield_curve", name: "Yield curve", group: "fragility", weight: 0.12, unit: "% (10y - 3m)" },
+  { key: "sahm", name: "Labor market (Sahm rule)", group: "fragility", weight: 0.08, unit: "pp" },
+  { key: "valuation", name: "Valuation (market cap / GDP)", group: "fragility", weight: 0.1, unit: "% of GDP" },
+  { key: "breadth", name: "Market breadth", group: "fragility", weight: 0.05, unit: "% (6m, EW vs CW)" },
+];
+
 /** The same ramp as the backend: calm → 0, stress → 100, clipped to 0–100. */
 export function rampRaw(x: number, r: Ramp): number {
   return ((x - r.calm) / (r.stress - r.calm)) * 100;

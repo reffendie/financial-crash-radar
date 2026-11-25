@@ -2,28 +2,22 @@ import { useEffect, useRef } from "react";
 import type { Backtest, Group, IndicatorReading, RiskLatest } from "../api/types";
 import { closeHelp, helpHref } from "../hooks/useHashRoute";
 import { BAND_META, BAND_RANGES, colorFor, fmt } from "../lib/format";
-import { INDICATOR_HELP, clip, rampRaw } from "../lib/indicatorHelp";
-
-// Order and names match the dashboard; used when the backend isn't reachable.
-const FALLBACK: Pick<IndicatorReading, "key" | "name" | "group" | "weight" | "unit" | "description">[] = [
-  { key: "vix", name: "Volatility (VIX)", group: "trigger", weight: 0.15, unit: "index pts", description: "" },
-  { key: "vix_term", name: "Volatility term structure", group: "trigger", weight: 0.1, unit: "VIX / VIX3M", description: "" },
-  { key: "credit", name: "Credit spreads", group: "trigger", weight: 0.15, unit: "% (Baa - 10y)", description: "" },
-  { key: "fin_conditions", name: "Financial conditions (NFCI)", group: "trigger", weight: 0.1, unit: "index", description: "" },
-  { key: "trend", name: "Market trend", group: "trigger", weight: 0.15, unit: "% from 1y high", description: "" },
-  { key: "yield_curve", name: "Yield curve", group: "fragility", weight: 0.12, unit: "% (10y - 3m)", description: "" },
-  { key: "sahm", name: "Labor market (Sahm rule)", group: "fragility", weight: 0.08, unit: "pp", description: "" },
-  { key: "valuation", name: "Valuation (market cap / GDP)", group: "fragility", weight: 0.1, unit: "% of GDP", description: "" },
-  { key: "breadth", name: "Market breadth", group: "fragility", weight: 0.05, unit: "% (6m, EW vs CW)", description: "" },
-];
+import { INDICATOR_FALLBACK, INDICATOR_HELP, clip, rampRaw } from "../lib/indicatorHelp";
 
 const GROUP_TITLE: Record<Group, string> = { trigger: "Stress triggers", fragility: "Fragility" };
 const GROUP_INTRO: Record<Group, string> = {
   trigger:
-    "Fast signals that react within days as stress hits markets. They confirm a sell-off is under way more than they predict one. Together they make up 65% of the overall score.",
+    "Fast signals that react within days as stress hits markets. They confirm a sell-off is under way more than they predict one.",
   fragility:
-    "Slow signals, updated weekly to quarterly, describing how vulnerable the economy and market are. They give earlier but less precise warning. Together they make up 35% of the overall score.",
+    "Slow signals, updated weekly to quarterly, describing how vulnerable the economy and market are. They give earlier but less precise warning.",
 };
+
+/** Share of total weight held by a group, in whole percent (e.g. 65). */
+function groupPct(indicators: IndicatorReading[], group: Group): number {
+  const total = indicators.reduce((s, i) => s + i.weight, 0);
+  const part = indicators.filter((i) => i.group === group).reduce((s, i) => s + i.weight, 0);
+  return total ? Math.round((part / total) * 100) : 0;
+}
 
 const TOPICS = [
   { key: "composite", label: "Overall score" },
@@ -139,7 +133,9 @@ function GroupTopic({ group, indicators }: { group: Group; indicators: Indicator
   return (
     <>
       <h3>{GROUP_TITLE[group]}</h3>
-      <p>{GROUP_INTRO[group]}</p>
+      <p>
+        {GROUP_INTRO[group]} Together they make up {groupPct(indicators, group)}% of the overall score.
+      </p>
       <ul className="topic-list">
         {indicators
           .filter((i) => i.group === group)
@@ -210,7 +206,15 @@ function BandOutcomes({ bt }: { bt: Backtest }) {
   );
 }
 
-function CompositeTopic({ latest, bt }: { latest: RiskLatest | null; bt: Backtest | null }) {
+function CompositeTopic({
+  latest,
+  bt,
+  indicators,
+}: {
+  latest: RiskLatest | null;
+  bt: Backtest | null;
+  indicators: IndicatorReading[];
+}) {
   const withData = latest?.indicators.filter((i) => i.score != null) ?? [];
   const weightSum = withData.reduce((s, i) => s + i.weight, 0);
   const total = withData.reduce((s, i) => s + i.weight * (i.score ?? 0), 0);
@@ -236,9 +240,9 @@ function CompositeTopic({ latest, bt }: { latest: RiskLatest | null; bt: Backtes
       />
       <p>
         If an indicator has no data on a date (for example VIX3M before 2006), its weight is shared out among the
-        others. The <a href={helpHref("trigger")}>Stress triggers</a> score (65% of total weight) and{" "}
-        <a href={helpHref("fragility")}>Fragility</a> score (35%) are the same weighted average, taken within each
-        group.
+        others. The <a href={helpHref("trigger")}>Stress triggers</a> score ({groupPct(indicators, "trigger")}% of
+        total weight) and <a href={helpHref("fragility")}>Fragility</a> score ({groupPct(indicators, "fragility")}%)
+        are the same weighted average, taken within each group.
       </p>
       {latest && latest.score != null && (
         <div className="worked">
@@ -320,7 +324,7 @@ export function HelpDrawer({
   section: string | null;
 }) {
   const indicators: IndicatorReading[] =
-    latest?.indicators ?? FALLBACK.map((f) => ({ ...f, score: null, value: null }));
+    latest?.indicators ?? INDICATOR_FALLBACK.map((f) => ({ ...f, description: "", score: null, value: null }));
   const topic = section ?? "composite";
   const idx = indicators.findIndex((i) => i.key === topic);
   const ind = idx >= 0 ? indicators[idx] : null;
@@ -356,7 +360,7 @@ export function HelpDrawer({
   } else if (topic === "data") {
     content = <DataTopic />;
   } else {
-    content = <CompositeTopic latest={latest} bt={backtest} />;
+    content = <CompositeTopic latest={latest} bt={backtest} indicators={indicators} />;
   }
 
   return (
