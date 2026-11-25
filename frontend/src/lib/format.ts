@@ -1,25 +1,32 @@
 import type { Band } from "../api/types";
 
-export const BAND_META: Record<Band, { label: string; color: string; summary: string }> = {
+export const BAND_META: Record<Band, { label: string; heading: string; color: string; summary: string }> = {
   low: {
     label: "Low",
+    heading: "Low risk",
     color: "#2f9e6b",
     summary: "Few warning signs. Market stress and fragility are near historical norms.",
   },
   elevated: {
     label: "Elevated",
+    heading: "Elevated risk",
     color: "#d39e00",
     summary: "Some warning signs are flashing. Worth watching, but this level is common.",
   },
   high: {
     label: "High",
+    heading: "High risk",
     color: "#e8590c",
-    summary: "Several signals agree. Historically, large drawdowns were more likely from here.",
+    summary:
+      "Stress is building, often while prices are still near their highs. Historically, large declines followed more often from this zone than from any other.",
   },
+  // The API key stays "severe"; readings this high have come during crashes, not before them.
   severe: {
-    label: "Severe",
+    label: "Crisis",
+    heading: "Crisis under way",
     color: "#c92a2a",
-    summary: "Broad, acute stress across markets. Typical of active sell-offs and crises.",
+    summary:
+      "An acute sell-off is already happening. Past readings this high came mid-crash, often near the bottom, and the market was usually higher a year later. Not a sell signal on its own.",
   },
 };
 

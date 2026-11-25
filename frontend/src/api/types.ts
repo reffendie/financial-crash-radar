@@ -71,6 +71,16 @@ export interface Episode {
   lead_days: number | null;
 }
 
+export interface BandStat {
+  lower: number;
+  upper: number; // exclusive; 101 for the top band
+  days: number;
+  periods: number;
+  hit_rate: number | null;
+  median_return_6m: number | null;
+  median_return_12m: number | null;
+}
+
 export interface Backtest {
   horizon_days: number;
   event_drawdown_pct: number;
@@ -80,4 +90,5 @@ export interface Backtest {
   base_rate_pct: number | null;
   thresholds: ThresholdStat[];
   episodes: Episode[];
+  bands?: BandStat[]; // absent in backtests saved before this field existed
 }

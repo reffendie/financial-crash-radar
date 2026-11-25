@@ -7,10 +7,11 @@ import pandas as pd
 import pytest
 
 from app.data.demo import DemoDataSource
-from app.engine.backtest import find_bear_markets, forward_drawdown, run_backtest
+from app.engine.backtest import band_stats, find_bear_markets, forward_drawdown, run_backtest
 from app.engine.frame import build_frame
 from app.engine.scoring import band_for, compute_scores
 from app.indicators import INDICATORS
+from app.indicators.definitions import INDICATORS as DEFS
 from app.indicators.definitions import ramp
 
 
@@ -102,3 +103,49 @@ def test_missing_indicator_renormalises_weights():
     assert res.scores["vix_term"].isna().all()
     assert res.coverage.iloc[-1] == pytest.approx(0.90)
     assert res.composite.dropna().between(0, 100).all()
+
+
+def _indicator(key: str):
+    return next(i for i in DEFS if i.key == key)
+
+
+def _steps(*segments: tuple[int, float]) -> pd.Series:
+    """Business-day series built from (length, value) segments."""
+    values = np.concatenate([np.full(n, v) for n, v in segments])
+    return pd.Series(values, index=pd.bdate_range("2000-01-03", periods=len(values)))
+
+
+def test_sahm_scores_rising_unemployment_but_not_the_recovery():
+    # calm -> recession spike to 2.0 -> clear recovery (1.4 = 0.6 below the 1-year peak)
+    sahm = _steps((100, 0.0), (60, 0.6), (60, 2.0), (60, 1.8), (60, 1.4))
+    score = _indicator("sahm").compute(pd.DataFrame({"sahm": sahm})).score
+    assert score.iloc[50] == 0  # calm
+    assert score.iloc[130] == 100  # recession signal (0.6 >= 0.5)
+    assert score.iloc[250] == 100  # still near the peak: not yet a recovery
+    assert score.iloc[-1] == 0  # fallen 0.6 from the peak: echo suppressed
+
+
+def test_yield_curve_forgets_inversion_after_recovery_but_rearms_on_new_inversion():
+    n_inv, n_rec, n_new = 120, 300, 80
+    curve = _steps((100, 1.0), (n_inv, -0.5), (n_rec, 1.5), (n_new, -0.2), (60, 1.0))
+    # Sahm: recession during the steepening, then recovery well before the new inversion
+    sahm = _steps((100 + n_inv, 0.0), (100, 1.5), (200, 0.5), (n_new + 60, 0.5))
+    df = pd.DataFrame({"t10y3m": curve, "sahm": sahm})
+    score = _indicator("yield_curve").compute(df).score
+    steep_during_recession = 100 + n_inv + 50
+    after_recovery = 100 + n_inv + n_rec - 5
+    after_new_inversion = len(curve) - 10
+    assert score.iloc[steep_during_recession] >= 50  # memory of the inversion still active
+    assert score.iloc[after_recovery] == 0  # recession over: inversion forgotten
+    assert score.iloc[after_new_inversion] >= 50  # a new inversion re-arms the memory
+
+
+def test_band_stats_cover_every_scored_day():
+    raw = DemoDataSource(end=date(2026, 6, 30)).fetch(date(1995, 1, 1))
+    frame = build_frame(raw)
+    comp = compute_scores(frame).composite
+    bands = band_stats(comp, frame["spx"])
+    assert [(b.lower, b.upper) for b in bands] == [(0, 25), (25, 50), (50, 60), (60, 70), (70, 101)]
+    labelled = pd.DataFrame({"s": comp, "f": forward_drawdown(frame["spx"])}).dropna()
+    assert sum(b.days for b in bands) == len(labelled)
+    assert all(b.periods <= b.days for b in bands)

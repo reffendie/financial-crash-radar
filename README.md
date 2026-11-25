@@ -63,8 +63,8 @@ Interactive API docs: http://localhost:8000/docs
 | Trigger | Credit spreads | FRED `BAA10Y` | 15% | level 2.0→3.5% and 3-month widening 0→0.75pp |
 | Trigger | Financial conditions | ALFRED `NFCI` (first release) | 10% | −0.5 → +0.5 |
 | Trigger | Market trend | Yahoo `^GSPC` | 15% | vs 200-day avg +5%→−10%; drawdown −3%→−20% |
-| Fragility | Yield curve | FRED `T10Y3M` | 12% | inversion +0.5→−1.0%, plus a re-steepening-after-inversion signal |
-| Fragility | Labor market (Sahm rule) | FRED `SAHMREALTIME` | 8% | 0 → 0.5 |
+| Fragility | Yield curve | FRED `T10Y3M` | 12% | inversion +0.5→−1.0%, plus a re-steepening-after-inversion signal (dropped once the recession that followed is over) |
+| Fragility | Labor market (Sahm rule) | FRED `SAHMREALTIME` | 8% | 0 → 0.5; 0 once the reading is 0.4+ below its 1-year peak (recovery) |
 | Fragility | Valuation (market cap / GDP) | ALFRED `NCBEILQ027S`, `GDP` (first release) | 10% | expanding historical percentile 50th → 95th |
 | Fragility | Market breadth | Yahoo `RSP / SPY` | 5% | 6-month relative change 0 → −8% |
 
@@ -73,7 +73,9 @@ sub-scores that have data, with weights renormalised (e.g. `^VIX3M` only starts 
 **Coverage** shows how much of the total weight had data. If coverage is below 50%, no
 score is shown.
 
-Bands: **Low** < 25 ≤ **Elevated** < 50 ≤ **High** < 70 ≤ **Severe**.
+Bands: **Low** < 25 ≤ **Elevated** < 50 ≤ **High** < 70 ≤ **Crisis** (API key `severe`).
+Scores of 70+ have come during crashes already under way, often near the bottom, so the
+dashboard labels them "Crisis under way" and not as a signal to sell.
 
 To tune or add a signal, edit `backend/app/indicators/definitions.py`. Each indicator is a
 small pure function plus a metadata entry, and a test checks that the weights still sum to 1.
@@ -94,6 +96,8 @@ it when you change a threshold, window or weight.
 * **Threshold table:** for each threshold, the share of days the score was at or above it,
   the *hit rate* (how often a 15%+ fall followed within 6 months), *events caught* (recall),
   and *lift* (hit rate ÷ base rate).
+* **Band table:** for each score band, how often a 15%+ fall followed within 6 months and the
+  median S&P 500 return over the next 6 and 12 months (shown in the help panel).
 * **Episode table:** every 20%+ peak-to-trough decline, the score at the peak, the highest
   score before the trough, and when the score first crossed the alert threshold relative to
   the peak.

@@ -5,6 +5,9 @@ Two complementary views:
      within ~6 months (precision), and what share of those drawdowns were flagged (recall)?
   2. Episodes - for every >=20% bear market in the data, when did the score first cross the
      alert threshold relative to the market peak (lead time)?
+  3. Band stats - what the S&P 500 did next from each score band (drawdown hit rate and
+     median 6- and 12-month returns), which shows that the highest scores tend to come
+     mid-crash rather than before one.
 """
 
 from __future__ import annotations
@@ -18,6 +21,12 @@ HORIZON_DAYS = 126  # ~6 months of trading days
 EVENT_DRAWDOWN = -0.15
 BEAR_DRAWDOWN = -0.20
 LOOKBACK_DAYS = 252  # how far before a peak an alert can count as "early warning"
+YEAR_DAYS = 252
+# Score bands for the band table (lower bound inclusive). Matches the dashboard bands, with
+# "high" split at 60 because 50-60 and 60-70 behave differently.
+BAND_EDGES: tuple[tuple[float, float], ...] = ((0, 25), (25, 50), (50, 60), (60, 70), (70, 101))
+# Days in a band separated by fewer than this many trading days count as one period.
+PERIOD_GAP_DAYS = 63
 
 
 def forward_drawdown(spx: pd.Series, horizon: int = HORIZON_DAYS) -> pd.Series:
@@ -33,6 +42,17 @@ class ThresholdStat:
     precision: float | None
     recall: float | None
     lift: float | None
+
+
+@dataclass
+class BandStat:
+    lower: float
+    upper: float  # exclusive; 101 for the top band
+    days: int  # days in the band with a complete 6-month forward window
+    periods: int  # separate stretches of time in the band (gaps < 3 months merged)
+    hit_rate: float | None  # % of days followed by a >=15% drawdown within 6 months
+    median_return_6m: float | None  # % S&P 500 return over the next 6 months
+    median_return_12m: float | None  # % S&P 500 return over the next 12 months
 
 
 @dataclass
@@ -72,6 +92,43 @@ def threshold_stats(
             )
         )
     return stats
+
+
+def _count_periods(positions: np.ndarray, max_gap: int = PERIOD_GAP_DAYS) -> int:
+    if len(positions) == 0:
+        return 0
+    return int(1 + (np.diff(positions) >= max_gap).sum())
+
+
+def band_stats(score: pd.Series, spx: pd.Series) -> list[BandStat]:
+    spx = spx.dropna()
+    df = pd.DataFrame(
+        {
+            "score": score.reindex(spx.index),
+            "fwd": forward_drawdown(spx),
+            "r6": spx.shift(-HORIZON_DAYS) / spx - 1,
+            "r12": spx.shift(-YEAR_DAYS) / spx - 1,
+            "pos": np.arange(len(spx)),
+        }
+    ).dropna(subset=["score", "fwd"])
+    out = []
+    for lo, hi in BAND_EDGES:
+        d = df[(df["score"] >= lo) & (df["score"] < hi)]
+        r6, r12 = d["r6"].dropna(), d["r12"].dropna()
+        out.append(
+            BandStat(
+                lower=lo,
+                upper=hi,
+                days=len(d),
+                periods=_count_periods(d["pos"].to_numpy()),
+                hit_rate=None
+                if d.empty
+                else round(float((d["fwd"] <= EVENT_DRAWDOWN).mean()) * 100, 1),
+                median_return_6m=None if r6.empty else round(float(r6.median()) * 100, 1),
+                median_return_12m=None if r12.empty else round(float(r12.median()) * 100, 1),
+            )
+        )
+    return out
 
 
 def find_bear_markets(
@@ -146,4 +203,5 @@ def run_backtest(score: pd.Series, spx: pd.Series, alert_threshold: float) -> di
         else round(float((labelled["f"] <= EVENT_DRAWDOWN).mean()) * 100, 1),
         "thresholds": [asdict(s) for s in threshold_stats(score, spx, [30, 40, 50, 60, 70])],
         "episodes": [asdict(e) for e in episodes(score, spx, alert_threshold)],
+        "bands": [asdict(b) for b in band_stats(score, spx)],
     }

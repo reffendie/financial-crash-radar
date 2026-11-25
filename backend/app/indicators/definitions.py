@@ -99,6 +99,19 @@ def _breadth(df: pd.DataFrame) -> IndicatorResult:
     return IndicatorResult(value=change_6m, score=ramp(change_6m, calm=0.0, stress=-8.0))
 
 
+def _sahm_recovering(df: pd.DataFrame) -> pd.Series:
+    """True once a recession signal is clearly over: the Sahm reading has fallen at least
+    0.4pp from a 1-year peak that reached the 0.5 recession level.
+
+    Without this, the Sahm rule stays maxed out for about a year after each recession
+    (its 12-month low still includes pre-recession unemployment), and the yield curve's
+    inversion memory keeps scoring the recovery as a new warning ("post-recession echo").
+    """
+    sahm = _col(df, "sahm")
+    peak_1y = sahm.rolling(252, min_periods=60).max()
+    return (peak_1y >= 0.5) & (peak_1y - sahm >= 0.4)
+
+
 def _yield_curve(df: pd.DataFrame) -> IndicatorResult:
     curve = _col(df, "t10y3m")
     inversion_score = ramp(curve, calm=0.5, stress=-1.0)
@@ -106,7 +119,13 @@ def _yield_curve(df: pd.DataFrame) -> IndicatorResult:
     # Historically recessions (and the worst equity drawdowns) cluster in this window.
     min_2y = curve.rolling(504, min_periods=60).min()
     resteepening = curve - min_2y
-    after_inversion = (min_2y < 0).astype(float) * (50 + 0.5 * ramp(resteepening, 0.0, 1.5))
+    # Forget an inversion once the recession it warned about has come and gone, i.e. a Sahm
+    # recovery happened after the last inverted day. A new inversion re-arms the memory.
+    pos = pd.Series(np.arange(len(df)), index=df.index)
+    last_inverted = pos.where(curve < 0).ffill().fillna(-1)
+    last_recovery = pos.where(_sahm_recovering(df)).ffill().fillna(-1)
+    memory = (min_2y < 0) & (last_inverted > last_recovery)
+    after_inversion = memory.astype(float) * (50 + 0.5 * ramp(resteepening, 0.0, 1.5))
     score = pd.concat([inversion_score, after_inversion], axis=1).max(axis=1, skipna=False)
     score = score.where(curve.notna())
     return IndicatorResult(value=curve, score=score)
@@ -114,7 +133,8 @@ def _yield_curve(df: pd.DataFrame) -> IndicatorResult:
 
 def _sahm_rule(df: pd.DataFrame) -> IndicatorResult:
     sahm = _col(df, "sahm")  # >= 0.5 has signalled every US recession since 1970
-    return IndicatorResult(value=sahm, score=ramp(sahm, calm=0.0, stress=0.5))
+    score = ramp(sahm, calm=0.0, stress=0.5).where(~_sahm_recovering(df), 0.0)
+    return IndicatorResult(value=sahm, score=score.where(sahm.notna()))
 
 
 def _valuation(df: pd.DataFrame) -> IndicatorResult:
@@ -184,7 +204,8 @@ INDICATORS: tuple[Indicator, ...] = (
         "fragility",
         0.12,
         "% (10y - 3m)",
-        "Inversion, and especially re-steepening after inversion, has preceded most US recessions.",
+        "Inversion, and especially re-steepening after inversion, has preceded most US recessions. "
+        "The memory of an inversion is dropped once the recession that followed is over.",
         _yield_curve,
         ("t10y3m",),
     ),
@@ -194,7 +215,8 @@ INDICATORS: tuple[Indicator, ...] = (
         "fragility",
         0.08,
         "pp",
-        "Rise in the 3-month unemployment average vs its 12-month low. 0.5+ signals recession.",
+        "Rise in the 3-month unemployment average vs its 12-month low. 0.5+ signals recession; "
+        "scores 0 once unemployment is clearly falling after a spike.",
         _sahm_rule,
         ("sahm",),
     ),

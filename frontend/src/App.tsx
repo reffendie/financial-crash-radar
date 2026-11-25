@@ -56,7 +56,7 @@ export default function App() {
         crashes; high readings have often been followed by calm markets, and crashes can begin from low readings. This
         is not investment advice.
       </footer>
-      {route.page === "help" && <HelpDrawer latest={latest} section={route.section} />}
+      {route.page === "help" && <HelpDrawer latest={latest} backtest={backtest} section={route.section} />}
     </div>
   );
 }

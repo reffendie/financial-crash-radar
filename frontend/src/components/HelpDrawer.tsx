@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import type { Group, IndicatorReading, RiskLatest } from "../api/types";
+import type { Backtest, Group, IndicatorReading, RiskLatest } from "../api/types";
 import { closeHelp, helpHref } from "../hooks/useHashRoute";
 import { BAND_META, BAND_RANGES, colorFor, fmt } from "../lib/format";
 import { INDICATOR_HELP, clip, rampRaw } from "../lib/indicatorHelp";
@@ -165,7 +165,52 @@ function GroupTopic({ group, indicators }: { group: Group; indicators: Indicator
   );
 }
 
-function CompositeTopic({ latest }: { latest: RiskLatest | null }) {
+function BandOutcomes({ bt }: { bt: Backtest }) {
+  const bands = bt.bands;
+  if (!bands?.length) return null;
+  const pct = (n: number | null) => (n == null ? "—" : `${n > 0 ? "+" : ""}${fmt(n, 1)}%`);
+  const top = bands[bands.length - 1];
+  return (
+    <div className="worked">
+      <div className="worked-title">What the S&amp;P 500 did next, by score</div>
+      <table>
+        <thead>
+          <tr>
+            <th>Score</th>
+            <th>Days</th>
+            <th title={`Share of days followed by a ${Math.abs(bt.event_drawdown_pct)}%+ fall within 6 months`}>
+              {Math.abs(bt.event_drawdown_pct)}%+ fall
+            </th>
+            <th>Median 6m</th>
+            <th>Median 12m</th>
+          </tr>
+        </thead>
+        <tbody>
+          {bands.map((b) => (
+            <tr key={b.lower}>
+              <td>
+                <span className="band-dot" style={{ background: colorFor(b.lower) }} />{" "}
+                {b.upper > 100 ? `${b.lower}+` : `${b.lower}–${b.upper}`}
+              </td>
+              <td>{b.days.toLocaleString()}</td>
+              <td>{b.hit_rate == null ? "—" : `${fmt(b.hit_rate, 0)}%`}</td>
+              <td>{pct(b.median_return_6m)}</td>
+              <td>{pct(b.median_return_12m)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="muted small">
+        From the backtest, {bt.period_start?.slice(0, 4)}–{bt.period_end?.slice(0, 4)}. The highest scores came during
+        crashes that were already under way, often near the bottom, which is why returns after {top.lower}+ were
+        mostly positive. The {top.lower}+ row comes from only {top.periods} separate period
+        {top.periods === 1 ? "" : "s"}, so treat it as a rough guide.
+      </p>
+    </div>
+  );
+}
+
+function CompositeTopic({ latest, bt }: { latest: RiskLatest | null; bt: Backtest | null }) {
   const withData = latest?.indicators.filter((i) => i.score != null) ?? [];
   const weightSum = withData.reduce((s, i) => s + i.weight, 0);
   const total = withData.reduce((s, i) => s + i.weight * (i.score ?? 0), 0);
@@ -239,6 +284,7 @@ function CompositeTopic({ latest }: { latest: RiskLatest | null }) {
           </div>
         ))}
       </div>
+      {bt && <BandOutcomes bt={bt} />}
     </>
   );
 }
@@ -264,7 +310,15 @@ function DataTopic() {
   );
 }
 
-export function HelpDrawer({ latest, section }: { latest: RiskLatest | null; section: string | null }) {
+export function HelpDrawer({
+  latest,
+  backtest,
+  section,
+}: {
+  latest: RiskLatest | null;
+  backtest: Backtest | null;
+  section: string | null;
+}) {
   const indicators: IndicatorReading[] =
     latest?.indicators ?? FALLBACK.map((f) => ({ ...f, score: null, value: null }));
   const topic = section ?? "composite";
@@ -302,7 +356,7 @@ export function HelpDrawer({ latest, section }: { latest: RiskLatest | null; sec
   } else if (topic === "data") {
     content = <DataTopic />;
   } else {
-    content = <CompositeTopic latest={latest} />;
+    content = <CompositeTopic latest={latest} bt={backtest} />;
   }
 
   return (

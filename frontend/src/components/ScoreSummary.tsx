@@ -19,7 +19,7 @@ export function ScoreSummary({ latest }: { latest: RiskLatest }) {
 
       <div className="summary-text">
         <div className="eyebrow">Crash risk as of {fmtDate(latest.date)}</div>
-        <h2 style={{ color: band?.color }}>{band ? `${band.label} risk` : "Insufficient data"}</h2>
+        <h2 style={{ color: band?.color }}>{band ? band.heading : "Insufficient data"}</h2>
         <p className="muted">{band?.summary}</p>
         {alert && (
           <div className="alert-banner" role="alert">

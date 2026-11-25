@@ -131,16 +131,18 @@ export const INDICATOR_HELP: Record<string, IndicatorHelp> = {
     value: ["Reading = 10-year Treasury yield − 3-month Treasury yield (percentage points)"],
     score: [
       "Inversion part = ramp(curve, calm = +0.5, stress = −1.0)",
-      "After-inversion part (only if the curve was below 0 at any point in the last 504 trading days, about 2 years) " +
-        "= 50 + 50% × ramp(curve − its 2-year low, calm = 0, stress = +1.5)",
+      "After-inversion part (only if the curve was below 0 at any point in the last 504 trading days, about 2 years, " +
+        "and the recession that followed isn't already over) = 50 + 50% × ramp(curve − its 2-year low, calm = 0, stress = +1.5)",
       "Score = the higher of the two parts",
     ],
     reading:
       "+0.5 or more with no recent inversion scores 0. A deeply inverted curve (−1.0) scores 100. After an " +
-      "inversion, the score stays at 50 or more for about two years, rising toward 100 as the curve re-steepens.",
+      "inversion, the score stays at 50 or more for up to two years, rising toward 100 as the curve re-steepens. " +
+      "Once a recession has come and gone (the Sahm rule shows unemployment clearly falling again), the old inversion " +
+      "is forgotten, so the recovery isn't scored as a new warning. A new inversion starts the memory again.",
     noExampleReason:
-      "The score also depends on the curve's lowest point over the last 2 years, which the dashboard doesn't show, " +
-      "so only today's reading and score are given.",
+      "The score also depends on the curve's lowest point over the last 2 years and on whether a recession has " +
+      "since ended, which the dashboard doesn't show, so only today's reading and score are given.",
   },
   sahm: {
     what:
@@ -153,9 +155,18 @@ export const INDICATOR_HELP: Record<string, IndicatorHelp> = {
       "FRED series SAHMREALTIME, monthly (after the jobs report). It's built from unemployment figures as first " +
       "published, so it isn't affected by later revisions.",
     value: ["Reading = 3-month average unemployment − lowest 3-month average in the prior 12 months (pp)"],
-    score: ["Score = ramp(Sahm reading, calm = 0, stress = 0.5)"],
-    reading: "0 or below is calm (score 0). 0.5 or above is the recession signal (score 100).",
-    ramp: { calm: 0, stress: 0.5 },
+    score: [
+      "Score = ramp(Sahm reading, calm = 0, stress = 0.5)",
+      "…except 0 once the recession is clearly over: the reading has fallen 0.4 or more below its 1-year peak, " +
+        "and that peak reached 0.5",
+    ],
+    reading:
+      "0 or below is calm (score 0). 0.5 or above is the recession signal (score 100). After a recession the reading " +
+      "stays high for about a year even while unemployment falls, because it compares with a 12-month low that " +
+      "still includes pre-recession months. Scoring the recovery as 0 stops that echo from looking like a new warning.",
+    noExampleReason:
+      "The score also depends on the reading's 1-year peak, which the dashboard doesn't show, so only today's " +
+      "reading and score are given.",
   },
   valuation: {
     what:
