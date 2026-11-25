@@ -10,6 +10,8 @@ Indicators belong to one of two groups:
 
 Thresholds are deliberately simple and documented so the score stays explainable.
 To add an indicator, write a compute function and append an ``Indicator`` to INDICATORS.
+The dashboard's help panel explains each formula in plain English; update
+frontend/src/lib/indicatorHelp.ts whenever thresholds, windows or weights change here.
 """
 
 from __future__ import annotations

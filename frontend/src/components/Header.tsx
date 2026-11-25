@@ -11,14 +11,14 @@ export function Header({ status, refreshing, onRefresh }: Props) {
   const run = status?.last_run;
   return (
     <header className="topbar">
-      <div className="brand">
+      <a className="brand" href="#">
         <span className="logo" aria-hidden>◎</span>
         <div>
           <h1>Crash Radar</h1>
           <span className="small">Market-stress early-warning system</span>
         </div>
         {status?.data_source === "demo" && <span className="badge demo">DEMO DATA</span>}
-      </div>
+      </a>
       <div className="topbar-right">
         <div className="small run-info">
           {run && (

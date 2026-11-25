@@ -76,6 +76,9 @@ Bands: **Low** < 25 ≤ **Elevated** < 50 ≤ **High** < 70 ≤ **Severe**.
 
 To tune or add a signal, edit `backend/app/indicators/definitions.py`. Each indicator is a
 small pure function plus a metadata entry, and a test checks that the weights still sum to 1.
+The dashboard's **How it works** side panel (the ⓘ next to each indicator) explains every
+formula with worked examples from today's data; its text lives in `frontend/src/lib/indicatorHelp.ts`, so update
+it when you change a threshold, window or weight.
 
 ## Backtest methodology
 

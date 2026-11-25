@@ -1,4 +1,5 @@
 import type { Group, IndicatorReading } from "../api/types";
+import { helpHref } from "../hooks/useHashRoute";
 import { colorFor, fmt } from "../lib/format";
 
 const GROUP_LABEL: Record<Group, { title: string; subtitle: string }> = {
@@ -15,7 +16,12 @@ function IndicatorCard({ ind }: { ind: IndicatorReading }) {
   return (
     <article className="indicator">
       <header>
-        <h4>{ind.name}</h4>
+        <h4>
+          {ind.name}
+          <a className="info-btn" href={helpHref(ind.key)} aria-label={`How ${ind.name} is calculated`} title="How it's calculated">
+            ⓘ
+          </a>
+        </h4>
         <span className="weight" title="Weight in the composite score">
           {Math.round(ind.weight * 100)}%
         </span>
@@ -41,8 +47,13 @@ export function IndicatorGrid({ indicators }: { indicators: IndicatorReading[] }
       {(["trigger", "fragility"] as const).map((group) => (
         <section key={group} className="card">
           <div className="section-head">
-            <h3>{GROUP_LABEL[group].title}</h3>
-            <span className="muted small">{GROUP_LABEL[group].subtitle}</span>
+            <div>
+              <h3>{GROUP_LABEL[group].title}</h3>
+              <span className="muted small">{GROUP_LABEL[group].subtitle}</span>
+            </div>
+            <a className="help-link small" href={helpHref(group)}>
+              How these are calculated →
+            </a>
           </div>
           <div className="indicator-grid">
             {indicators

@@ -3,11 +3,14 @@ import { Header } from "./components/Header";
 import { HistoryChart } from "./components/HistoryChart";
 import { IndicatorGrid } from "./components/IndicatorGrid";
 import { ScoreSummary } from "./components/ScoreSummary";
+import { HelpDrawer } from "./components/HelpDrawer";
 import { useDashboardData } from "./hooks/useDashboardData";
+import { useHashRoute } from "./hooks/useHashRoute";
 
 export default function App() {
   const { status, latest, backtest, loading, error, noData, refreshing, triggerRefresh } = useDashboardData();
   const lastRun = status?.last_run;
+  const route = useHashRoute();
 
   return (
     <div className="app">
@@ -53,6 +56,7 @@ export default function App() {
         crashes; high readings have often been followed by calm markets, and crashes can begin from low readings. This
         is not investment advice.
       </footer>
+      {route.page === "help" && <HelpDrawer latest={latest} section={route.section} />}
     </div>
   );
 }
