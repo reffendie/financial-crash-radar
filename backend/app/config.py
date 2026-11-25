@@ -21,6 +21,8 @@ class Settings(BaseSettings):
     fred_api_key: str | None = Field(default=None, description="Free key from fred.stlouisfed.org")
     history_start: date = date(1990, 1, 1)
     http_timeout_seconds: float = 30.0
+    # ALFRED full-archive queries are slow server-side (up to ~1 minute for NFCI)
+    alfred_timeout_seconds: float = 120.0
 
     # Storage
     database_url: str = "sqlite:///./data/crash_radar.db"

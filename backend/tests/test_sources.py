@@ -101,6 +101,24 @@ def test_falls_back_to_revised_data_when_alfred_is_empty(monkeypatch):
     assert s.to_dict() == {pd.Timestamp("2020-01-11"): 100.0}
 
 
+def test_alfred_timeout_falls_back_to_revised_data(monkeypatch, no_sleep):
+    timeouts: list[float] = []
+
+    def get(url, params, timeout):
+        if "realtime_start" in params:  # every ALFRED query times out
+            timeouts.append(timeout)
+            raise httpx.ReadTimeout("The read operation timed out")
+        return FakeResponse([obs("2020-01-01", "100")])
+
+    monkeypatch.setattr(sources.httpx, "get", get)
+
+    client = FredClient(KEY, timeout=30, alfred_timeout=120, alfred_retries=2)
+    s = client.first_releases("NFCI", date(2019, 1, 1), publication_lag_days=5)
+
+    assert s.to_dict() == {pd.Timestamp("2020-01-06"): 100.0}
+    assert timeouts == [120, 120]  # ALFRED gets the longer timeout and its own retry count
+
+
 def test_errors_never_contain_the_api_key(monkeypatch, caplog, no_sleep):
     def get(url, params, timeout):
         request = httpx.Request("GET", url, params=params)

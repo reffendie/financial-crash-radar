@@ -70,10 +70,21 @@ def _shift(s: pd.Series, days: int) -> pd.Series:
 class FredClient:
     """Minimal FRED REST client with retries."""
 
-    def __init__(self, api_key: str, timeout: float = 30.0, retries: int = 3) -> None:
+    def __init__(
+        self,
+        api_key: str,
+        timeout: float = 30.0,
+        retries: int = 3,
+        alfred_timeout: float = 120.0,
+        alfred_retries: int = 2,
+    ) -> None:
         self._api_key = api_key
         self._timeout = timeout
         self._retries = retries
+        # ALFRED's full-archive queries are computed server-side and can take a minute
+        # (NFCI's ~800 weekly vintages has been seen at ~50s), so they get more time.
+        self._alfred_timeout = alfred_timeout
+        self._alfred_retries = alfred_retries
 
     def observations(self, series_id: str, start: date) -> pd.Series:
         """Today's (fully revised) values, indexed by observation date."""
@@ -86,10 +97,27 @@ class FredClient:
         Uses ALFRED, FRED's vintage archive. ALFRED only tracks releases from the series'
         first archived vintage onward; observations that predate it are taken from that
         earliest vintage and dated `observation date + publication_lag_days`, as before.
-        Falls back to today's revised values if ALFRED returns nothing.
+
+        If ALFRED fails or returns nothing, falls back to today's revised values (shifted
+        by the publication lag) so one slow archive query can't block the daily update.
         """
+        try:
+            releases = self._alfred_first_releases(series_id, start, publication_lag_days)
+        except DataSourceError as exc:
+            logger.warning("ALFRED unavailable for %s (%s); using revised data", series_id, exc)
+            releases = pd.Series(dtype="float64")
+        if releases.empty:
+            logger.warning("No ALFRED releases for %s; using revised data", series_id)
+            return _shift(self.observations(series_id, start), publication_lag_days)
+        return releases
+
+    def _alfred_first_releases(
+        self, series_id: str, start: date, publication_lag_days: int
+    ) -> pd.Series:
+        alfred = {"timeout": self._alfred_timeout, "retries": self._alfred_retries}
         rows = self._get_rows(
             series_id,
+            **alfred,
             observation_start=start.isoformat(),
             realtime_start=ALFRED_ALL_START,
             realtime_end=ALFRED_ALL_END,
@@ -97,13 +125,13 @@ class FredClient:
         )
         releases = _first_release_series(rows, series_id)
         if releases.empty:
-            logger.warning("ALFRED returned no releases for %s; using revised data", series_id)
-            return _shift(self.observations(series_id, start), publication_lag_days)
+            return releases
 
         first_tracked_obs = min(pd.Timestamp(r["date"]) for r in rows)
         first_release = releases.index[0]
         earliest = self._get_rows(
             series_id,
+            **alfred,
             observation_start=start.isoformat(),
             realtime_start=first_release.date().isoformat(),
             realtime_end=first_release.date().isoformat(),
@@ -114,12 +142,20 @@ class FredClient:
         backfill = backfill[backfill.index < first_release]
         return pd.concat([backfill, releases])
 
-    def _get_rows(self, series_id: str, **extra: str | int) -> list[dict]:
+    def _get_rows(
+        self,
+        series_id: str,
+        timeout: float | None = None,
+        retries: int | None = None,
+        **extra: str | int,
+    ) -> list[dict]:
         params = {"series_id": series_id, "api_key": self._api_key, "file_type": "json", **extra}
+        timeout = timeout or self._timeout
+        retries = retries or self._retries
         last_error: Exception | None = None
-        for attempt in range(1, self._retries + 1):
+        for attempt in range(1, retries + 1):
             try:
-                resp = httpx.get(FRED_URL, params=params, timeout=self._timeout)
+                resp = httpx.get(FRED_URL, params=params, timeout=timeout)
                 resp.raise_for_status()
                 return resp.json()["observations"]
             except (httpx.HTTPError, KeyError, ValueError) as exc:
@@ -127,7 +163,7 @@ class FredClient:
                 logger.warning(
                     "FRED %s attempt %d failed: %s", series_id, attempt, self._redact(exc)
                 )
-                if attempt < self._retries:
+                if attempt < retries:
                     time.sleep(2**attempt)
         raise DataSourceError(f"FRED series {series_id} failed: {self._redact(last_error)}")
 
@@ -143,13 +179,15 @@ class LiveDataSource:
     name = "live"
     release_dated_keys = frozenset(s.key for s in SERIES if s.alfred)
 
-    def __init__(self, fred_api_key: str | None, timeout: float = 30.0) -> None:
+    def __init__(
+        self, fred_api_key: str | None, timeout: float = 30.0, alfred_timeout: float = 120.0
+    ) -> None:
         if not fred_api_key:
             raise DataSourceError(
                 "FRED_API_KEY is not set. Get a free key at "
                 "https://fred.stlouisfed.org/docs/api/api_key.html and add it to backend/.env"
             )
-        self._fred = FredClient(fred_api_key, timeout=timeout)
+        self._fred = FredClient(fred_api_key, timeout=timeout, alfred_timeout=alfred_timeout)
 
     def fetch(self, start: date) -> dict[str, pd.Series]:
         out: dict[str, pd.Series] = {}

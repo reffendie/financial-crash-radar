@@ -29,7 +29,11 @@ class PipelineBusyError(RuntimeError):
 def make_data_source(settings: Settings) -> DataSource:
     if settings.data_source == "demo":
         return DemoDataSource()
-    return LiveDataSource(settings.fred_api_key, timeout=settings.http_timeout_seconds)
+    return LiveDataSource(
+        settings.fred_api_key,
+        timeout=settings.http_timeout_seconds,
+        alfred_timeout=settings.alfred_timeout_seconds,
+    )
 
 
 def _clean(x: float | None, ndigits: int = 2) -> float | None:
