@@ -193,7 +193,12 @@ export const INDICATOR_HELP: Record<string, IndicatorHelp> = {
       "Because the stock value moves with the market every day, the reading falls during a crash instead of " +
       "waiting months for the next quarterly figure. The quarter-end S&P 500 close was already public when each " +
       "figure was released, and the percentile only uses data available on each date, so the backtest can't see " +
-      "the future.",
+      "the future. " +
+      "Since about 2015 the ratio has spent much of its time above its 2000 dot-com peak, so this score has " +
+      "mostly sat near 100. That is a genuine record, not a fault. Ranking against a shorter window or a " +
+      "long-term trend lowers the score, but in testing it cost the early warnings before the 2000 and 2007 " +
+      "crashes. Treat a high score here as \"expensive market, bigger fall if something breaks\", not as a " +
+      "timing signal.",
     noExampleReason:
       "The score depends on the ratio's historical percentile, which the dashboard doesn't show, " +
       "so only today's reading and score are given.",

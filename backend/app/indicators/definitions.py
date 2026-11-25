@@ -141,6 +141,8 @@ def _valuation(df: pd.DataFrame) -> IndicatorResult:
     # "Buffett indicator": equity market value / GDP, scored by its own historical percentile
     # using only data available at each date (expanding window, no look-ahead).
     # Quarterly stock market value, marked to market daily with the S&P 500 (see catalog.py).
+    # It reads ~100 most days since 2015 because the ratio is at record highs. Kept on purpose:
+    # rolling or detrended percentiles were tested and lost the 2000/2007/2022 alerts (see README).
     equity_mv = _col(df, "equity_mv_per_spx") * _col(df, "spx")
     ratio = equity_mv / 1000 / _col(df, "gdp") * 100
     pct = ratio.expanding(min_periods=252 * 5).rank(pct=True)

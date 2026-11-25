@@ -114,6 +114,10 @@ Known limitations, worth reading before trusting the numbers:
   jumps in the market-cap/GDP ratio and its historical percentile.
 * The other FRED series use today's values. Market rates (`T10Y3M`, `BAA10Y`) are
   essentially never revised, and `SAHMREALTIME` is already built from first-release data.
+* Valuation has scored near 100 most days since 2015, because market cap / GDP has been at or near
+  record highs (241% in Nov 2026 vs 160% at the 2000 peak). This is deliberate: rolling 10–20 year
+  percentiles barely change it (and 10–15 years lose the 2022 alert), and trend-adjusted versions
+  lose the 2000 and 2007 early warnings. It mostly adds a steady ~10 points to the composite.
 * The thresholds and weights are hand-set from well-known historical behaviour, not
   fitted. That avoids overfitting but isn't optimised. With only about 6 bear markets since
   1990, any fitted model would be badly overfit.
