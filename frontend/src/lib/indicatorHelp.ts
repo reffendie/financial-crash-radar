@@ -176,16 +176,24 @@ export const INDICATOR_HELP: Record<string, IndicatorHelp> = {
       "Expensive markets don't cause crashes on their own, but they fall further when something goes wrong, " +
       "because there's more optimism to unwind.",
     source:
-      "FRED/ALFRED series NCBEILQ027S (market value of US non-financial companies' stock, $ millions) and GDP " +
-      "($ billions), both quarterly and released with a delay. Both use each quarter's value as first published.",
-    value: ["Reading = (stock market value ÷ 1,000) ÷ GDP × 100 (stock value as % of GDP)"],
+      "FRED/ALFRED series NCBEILQ027S (market value of US non-financial companies' stock at each quarter end, " +
+      "$ millions) and GDP ($ billions), both quarterly and released with a delay; both use each quarter's value as " +
+      "first published. The S&P 500 (Yahoo Finance ^GSPC) updates the stock value daily; it tracks NCBEILQ027S " +
+      "closely (0.98 correlation in quarterly changes) but is an approximation.",
+    value: [
+      "Stock market value today = latest quarterly value × (S&P 500 today ÷ S&P 500 at that quarter's end)",
+      "Reading = (stock market value today ÷ 1,000) ÷ GDP × 100 (stock value as % of GDP)",
+    ],
     score: [
       "Percentile = where today's ratio ranks against every earlier reading since 1990 (needs 5 years of history)",
       "Score = ramp(percentile, calm = 50th, stress = 95th)",
     ],
     reading:
       "At or below its historical median scores 0. Higher than 95% of past readings scores 100. " +
-      "The percentile only uses data available on each date, so the backtest can't see the future.",
+      "Because the stock value moves with the market every day, the reading falls during a crash instead of " +
+      "waiting months for the next quarterly figure. The quarter-end S&P 500 close was already public when each " +
+      "figure was released, and the percentile only uses data available on each date, so the backtest can't see " +
+      "the future.",
     noExampleReason:
       "The score depends on the ratio's historical percentile, which the dashboard doesn't show, " +
       "so only today's reading and score are given.",

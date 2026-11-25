@@ -9,6 +9,11 @@ from ALFRED (FRED's vintage archive) as *first-release* values dated by their ac
 release date, so the backtest sees the numbers as originally published rather than
 today's revised history. `publication_lag_days` is then only used for observations that
 predate ALFRED's archive for that series.
+
+Series with `per_spx=True` are stored divided by the S&P 500 close on the date the value
+refers to (for Z.1 stock market value: the quarter end). The indicator multiplies back by
+today's S&P 500, which marks the quarterly figure to market every day. The quarter-end close
+was already public when the figure was released, so this adds no look-ahead.
 """
 
 from __future__ import annotations
@@ -25,6 +30,7 @@ class SeriesSpec:
     description: str
     publication_lag_days: int = 0
     alfred: bool = False
+    per_spx: bool = False
 
 
 SERIES: tuple[SeriesSpec, ...] = (
@@ -42,12 +48,13 @@ SERIES: tuple[SeriesSpec, ...] = (
     ),
     SeriesSpec("sahm", "fred", "SAHMREALTIME", "Real-time Sahm rule recession indicator", 37),
     SeriesSpec(
-        "equity_mv",
+        "equity_mv_per_spx",
         "fred",
         "NCBEILQ027S",
-        "Nonfinancial corporate equities, market value ($M)",
+        "Nonfinancial corporate equities, market value ($M) ÷ S&P 500 at the quarter end",
         160,
         alfred=True,
+        per_spx=True,
     ),
     SeriesSpec("gdp", "fred", "GDP", "Nominal GDP ($B, SAAR)", 120, alfred=True),
 )

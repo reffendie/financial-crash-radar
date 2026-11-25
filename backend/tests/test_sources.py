@@ -9,7 +9,7 @@ import pandas as pd
 import pytest
 
 from app.data import sources
-from app.data.sources import DataSourceError, FredClient
+from app.data.sources import DataSourceError, FredClient, divide_by_quarter_end_spx
 
 KEY = "secretkey1234567890abcdef1234567"
 
@@ -131,3 +131,33 @@ def test_errors_never_contain_the_api_key(monkeypatch, caplog, no_sleep):
 
     assert KEY not in str(err.value)
     assert caplog.records and all(KEY not in r.getMessage() for r in caplog.records)
+
+
+def test_first_release_frame_keeps_observation_dates_on_every_path(monkeypatch):
+    initial = [obs("2020-04-01", "110", rt="2020-09-15")]
+    earliest = [obs("2019-10-01", "95"), obs("2020-04-01", "111")]
+    fake_fred(monkeypatch, initial, earliest, latest=[obs("2020-01-01", "100")])
+    frame = FredClient(KEY).first_release_frame("NCBEILQ027S", date(2019, 1, 1), 160)
+    assert frame["obs_date"].to_dict() == {
+        pd.Timestamp("2020-03-09"): pd.Timestamp("2019-10-01"),  # backfill: obs + 160 days
+        pd.Timestamp("2020-09-15"): pd.Timestamp("2020-04-01"),  # ALFRED release
+    }
+
+    fake_fred(monkeypatch, initial=[], earliest=[], latest=[obs("2020-01-01", "100")])
+    fallback = FredClient(KEY).first_release_frame("NCBEILQ027S", date(2019, 1, 1), 160)
+    assert fallback["obs_date"].tolist() == [pd.Timestamp("2020-01-01")]
+    assert fallback.index.tolist() == [pd.Timestamp("2020-06-09")]
+
+
+def test_divide_by_quarter_end_spx_uses_last_close_on_or_before_quarter_end():
+    spx = pd.Series(
+        [100.0, 200.0, 250.0],
+        index=pd.to_datetime(["2020-06-26", "2020-06-29", "2020-07-01"]),
+    )
+    releases = pd.DataFrame(
+        {"value": [1000.0], "obs_date": [pd.Timestamp("2020-04-01")]},  # Q2 -> 2020-06-30
+        index=pd.to_datetime(["2020-09-15"]),
+    )
+    out = divide_by_quarter_end_spx(releases, spx)
+    # 2020-06-30 has no close here, so the 2020-06-29 close (200) is used, never 2020-07-01
+    assert out.to_dict() == {pd.Timestamp("2020-09-15"): 5.0}

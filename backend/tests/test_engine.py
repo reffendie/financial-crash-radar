@@ -149,3 +149,24 @@ def test_band_stats_cover_every_scored_day():
     labelled = pd.DataFrame({"s": comp, "f": forward_drawdown(frame["spx"])}).dropna()
     assert sum(b.days for b in bands) == len(labelled)
     assert all(b.periods <= b.days for b in bands)
+
+
+def test_valuation_has_no_lookahead_when_history_is_truncated():
+    raw = DemoDataSource(end=date(2026, 6, 30)).fetch(date(1995, 1, 1))
+    full = _indicator("valuation").compute(build_frame(raw))
+    cut = pd.Timestamp("2015-06-30")
+    truncated = build_frame({k: s[s.index <= cut] for k, s in raw.items()})
+    part = _indicator("valuation").compute(truncated)
+    pd.testing.assert_series_equal(full.value[:cut], part.value[:cut], check_names=False)
+    pd.testing.assert_series_equal(full.score[:cut], part.score[:cut], check_names=False)
+
+
+def test_valuation_moves_daily_with_the_market():
+    raw = DemoDataSource(end=date(2026, 6, 30)).fetch(date(1995, 1, 1))
+    frame = build_frame(raw)
+    value = _indicator("valuation").compute(frame).value.dropna()
+    # between quarterly releases the reading now changes from day to day
+    assert value.diff().ne(0).mean() > 0.9
+    ratio = value / frame["spx"].reindex(value.index)
+    changed = ratio.pct_change().abs() > 1e-9  # ...and only because the S&P 500 moved
+    assert changed.mean() < 0.05

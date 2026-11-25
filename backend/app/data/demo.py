@@ -103,6 +103,7 @@ class DemoDataSource:
         out["vix3m"] = daily["vix3m"].loc["2006-07-17":]  # real index starts mid-2006
         out["nfci"] = daily["nfci"].resample("W-FRI").last()
         out["sahm"] = daily["sahm"].resample("MS").first()
-        out["equity_mv"] = daily["equity_mv"].resample("QS").first()
+        # Demo values are sampled on the quarter's first day, so that day's S&P is the reference.
+        out["equity_mv_per_spx"] = (daily["equity_mv"] / daily["spx"]).resample("QS").first()
         out["gdp"] = daily["gdp"].resample("QS").first()
         return out

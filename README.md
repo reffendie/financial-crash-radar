@@ -65,7 +65,7 @@ Interactive API docs: http://localhost:8000/docs
 | Trigger | Market trend | Yahoo `^GSPC` | 15% | vs 200-day avg +5%→−10%; drawdown −3%→−20% |
 | Fragility | Yield curve | FRED `T10Y3M` | 12% | inversion +0.5→−1.0%, plus a re-steepening-after-inversion signal (dropped once the recession that followed is over) |
 | Fragility | Labor market (Sahm rule) | FRED `SAHMREALTIME` | 8% | 0 → 0.5; 0 once the reading is 0.4+ below its 1-year peak (recovery) |
-| Fragility | Valuation (market cap / GDP) | ALFRED `NCBEILQ027S`, `GDP` (first release) | 10% | expanding historical percentile 50th → 95th |
+| Fragility | Valuation (market cap / GDP) | ALFRED `NCBEILQ027S`, `GDP` (first release), marked to market daily with `^GSPC` | 10% | expanding historical percentile 50th → 95th |
 | Fragility | Market breadth | Yahoo `RSP / SPY` | 5% | 6-month relative change 0 → −8% |
 
 Each indicator becomes a 0–100 sub-score. The composite is the weighted average of the

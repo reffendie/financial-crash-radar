@@ -49,22 +49,38 @@ def _to_series(rows: list[dict], name: str, index_field: str) -> pd.Series:
     return s.dropna()
 
 
-def _first_release_series(rows: list[dict], name: str) -> pd.Series:
-    """ALFRED initial-release rows -> values indexed by release date.
+def _first_release_frame(rows: list[dict]) -> pd.DataFrame:
+    """ALFRED initial-release rows -> DataFrame(value, obs_date) indexed by release date.
 
     If several observations were first released on the same day, the latest observation
     is the one a reader would have taken as current.
     """
     rows = [r for r in rows if r["value"] != "."]
     rows.sort(key=lambda r: (r["realtime_start"], r["date"]))
-    s = _to_series(rows, name, index_field="realtime_start")
-    return s[~s.index.duplicated(keep="last")]
+    df = _release_frame(
+        values=[r["value"] for r in rows],
+        obs_dates=[r["date"] for r in rows],
+        release_dates=[r["realtime_start"] for r in rows],
+    )
+    return df[~df.index.duplicated(keep="last")]
 
 
-def _shift(s: pd.Series, days: int) -> pd.Series:
-    s = s.copy()
-    s.index = s.index + pd.Timedelta(days=days)
-    return s
+def _release_frame(values, obs_dates, release_dates) -> pd.DataFrame:
+    df = pd.DataFrame(
+        {
+            "value": pd.to_numeric(pd.Series(values, dtype="object"), errors="coerce"),
+            "obs_date": pd.to_datetime(pd.Series(obs_dates, dtype="object")),
+        }
+    )
+    df.index = pd.DatetimeIndex(pd.to_datetime(pd.Series(release_dates, dtype="object")))
+    return df.dropna(subset=["value"]).astype({"value": "float64"})
+
+
+def _lagged_frame(s: pd.Series, days: int) -> pd.DataFrame:
+    """Observation-dated series -> release frame, released `days` after each observation."""
+    return _release_frame(
+        values=s.to_numpy(), obs_dates=s.index, release_dates=s.index + pd.Timedelta(days=days)
+    )
 
 
 class FredClient:
@@ -92,7 +108,14 @@ class FredClient:
         return _to_series(rows, series_id, index_field="date")
 
     def first_releases(self, series_id: str, start: date, publication_lag_days: int) -> pd.Series:
-        """Each observation's first-published value, indexed by the date it was released.
+        """Each observation's first-published value, indexed by the date it was released."""
+        values = self.first_release_frame(series_id, start, publication_lag_days)["value"]
+        return values.rename(series_id)
+
+    def first_release_frame(
+        self, series_id: str, start: date, publication_lag_days: int
+    ) -> pd.DataFrame:
+        """Like `first_releases`, plus each value's observation date (column `obs_date`).
 
         Uses ALFRED, FRED's vintage archive. ALFRED only tracks releases from the series'
         first archived vintage onward; observations that predate it are taken from that
@@ -105,15 +128,15 @@ class FredClient:
             releases = self._alfred_first_releases(series_id, start, publication_lag_days)
         except DataSourceError as exc:
             logger.warning("ALFRED unavailable for %s (%s); using revised data", series_id, exc)
-            releases = pd.Series(dtype="float64")
+            releases = _release_frame([], [], [])
         if releases.empty:
             logger.warning("No ALFRED releases for %s; using revised data", series_id)
-            return _shift(self.observations(series_id, start), publication_lag_days)
+            return _lagged_frame(self.observations(series_id, start), publication_lag_days)
         return releases
 
     def _alfred_first_releases(
         self, series_id: str, start: date, publication_lag_days: int
-    ) -> pd.Series:
+    ) -> pd.DataFrame:
         alfred = {"timeout": self._alfred_timeout, "retries": self._alfred_retries}
         rows = self._get_rows(
             series_id,
@@ -123,7 +146,7 @@ class FredClient:
             realtime_end=ALFRED_ALL_END,
             output_type=ALFRED_INITIAL_RELEASE_ONLY,
         )
-        releases = _first_release_series(rows, series_id)
+        releases = _first_release_frame(rows)
         if releases.empty:
             return releases
 
@@ -137,7 +160,7 @@ class FredClient:
             realtime_end=first_release.date().isoformat(),
         )
         backfill = _to_series(earliest, series_id, index_field="date")
-        backfill = _shift(backfill[backfill.index < first_tracked_obs], publication_lag_days)
+        backfill = _lagged_frame(backfill[backfill.index < first_tracked_obs], publication_lag_days)
         # Never let an older observation's value appear on/after a real release.
         backfill = backfill[backfill.index < first_release]
         return pd.concat([backfill, releases])
@@ -173,6 +196,21 @@ class FredClient:
         return msg.replace(self._api_key, "***") if self._api_key else msg
 
 
+def divide_by_quarter_end_spx(releases: pd.DataFrame, spx: pd.Series) -> pd.Series:
+    """Divide each quarterly value by the S&P 500 close at its quarter end.
+
+    `releases` is indexed by release date with an `obs_date` column (FRED dates a quarter by
+    its first day; Z.1 levels are measured at the quarter's last day). Uses the last close on
+    or before the quarter end, which always precedes the release, so no look-ahead.
+    """
+    spx = spx.dropna().sort_index()
+    quarter_end = releases["obs_date"] + pd.offsets.QuarterEnd(0)
+    reference = quarter_end.where(quarter_end <= releases.index, releases.index)
+    spx_ref = spx.asof(pd.DatetimeIndex(reference))
+    out = pd.Series(releases["value"].to_numpy() / spx_ref.to_numpy(), index=releases.index)
+    return out.dropna()
+
+
 class LiveDataSource:
     """FRED (macro, rates, credit) + Yahoo Finance via yfinance (prices, volatility)."""
 
@@ -191,14 +229,21 @@ class LiveDataSource:
 
     def fetch(self, start: date) -> dict[str, pd.Series]:
         out: dict[str, pd.Series] = {}
+        per_spx: dict[str, pd.DataFrame] = {}
         for spec in SERIES:
-            if spec.provider == "fred" and spec.alfred:
+            if spec.provider == "fred" and spec.per_spx:
+                per_spx[spec.key] = self._fred.first_release_frame(
+                    spec.source_id, start, spec.publication_lag_days
+                )
+            elif spec.provider == "fred" and spec.alfred:
                 out[spec.key] = self._fred.first_releases(
                     spec.source_id, start, spec.publication_lag_days
                 )
             elif spec.provider == "fred":
                 out[spec.key] = self._fred.observations(spec.source_id, start)
         out.update(self._fetch_yahoo([s for s in SERIES if s.provider == "yahoo"], start))
+        for key, releases in per_spx.items():
+            out[key] = divide_by_quarter_end_spx(releases, out["spx"]).rename(key)
         return out
 
     @staticmethod

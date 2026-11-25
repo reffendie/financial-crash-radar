@@ -140,7 +140,9 @@ def _sahm_rule(df: pd.DataFrame) -> IndicatorResult:
 def _valuation(df: pd.DataFrame) -> IndicatorResult:
     # "Buffett indicator": equity market value / GDP, scored by its own historical percentile
     # using only data available at each date (expanding window, no look-ahead).
-    ratio = _col(df, "equity_mv") / 1000 / _col(df, "gdp") * 100
+    # Quarterly stock market value, marked to market daily with the S&P 500 (see catalog.py).
+    equity_mv = _col(df, "equity_mv_per_spx") * _col(df, "spx")
+    ratio = equity_mv / 1000 / _col(df, "gdp") * 100
     pct = ratio.expanding(min_periods=252 * 5).rank(pct=True)
     return IndicatorResult(value=ratio, score=ramp(pct, calm=0.5, stress=0.95))
 
@@ -226,9 +228,10 @@ INDICATORS: tuple[Indicator, ...] = (
         "fragility",
         0.10,
         "% of GDP",
-        "How expensive stocks are relative to the economy, vs this measure's own history.",
+        "How expensive stocks are relative to the economy, vs this measure's own history. "
+        "The quarterly stock market value is updated daily with the S&P 500.",
         _valuation,
-        ("equity_mv", "gdp"),
+        ("equity_mv_per_spx", "spx", "gdp"),
     ),
     Indicator(
         "breadth",
