@@ -20,6 +20,10 @@ from app.data.catalog import SERIES, SeriesSpec
 logger = logging.getLogger(__name__)
 
 FRED_URL = "https://api.stlouisfed.org/fred/series/observations"
+# ALFRED: ask for every vintage ever published, and only each observation's first release.
+ALFRED_ALL_START = "1776-07-04"
+ALFRED_ALL_END = "9999-12-31"
+ALFRED_INITIAL_RELEASE_ONLY = 4
 
 
 class DataSourceError(RuntimeError):
@@ -28,8 +32,39 @@ class DataSourceError(RuntimeError):
 
 class DataSource(Protocol):
     name: str
+    # Keys whose series are already indexed by public release date, so the frame builder
+    # must not shift them by the catalog's publication lag again.
+    release_dated_keys: frozenset[str]
 
     def fetch(self, start: date) -> dict[str, pd.Series]: ...
+
+
+def _to_series(rows: list[dict], name: str, index_field: str) -> pd.Series:
+    s = pd.Series(
+        pd.to_numeric([r["value"] for r in rows], errors="coerce"),  # "." = missing
+        index=pd.to_datetime([r[index_field] for r in rows]),
+        name=name,
+        dtype="float64",
+    )
+    return s.dropna()
+
+
+def _first_release_series(rows: list[dict], name: str) -> pd.Series:
+    """ALFRED initial-release rows -> values indexed by release date.
+
+    If several observations were first released on the same day, the latest observation
+    is the one a reader would have taken as current.
+    """
+    rows = [r for r in rows if r["value"] != "."]
+    rows.sort(key=lambda r: (r["realtime_start"], r["date"]))
+    s = _to_series(rows, name, index_field="realtime_start")
+    return s[~s.index.duplicated(keep="last")]
+
+
+def _shift(s: pd.Series, days: int) -> pd.Series:
+    s = s.copy()
+    s.index = s.index + pd.Timedelta(days=days)
+    return s
 
 
 class FredClient:
@@ -41,30 +76,59 @@ class FredClient:
         self._retries = retries
 
     def observations(self, series_id: str, start: date) -> pd.Series:
-        params = {
-            "series_id": series_id,
-            "api_key": self._api_key,
-            "file_type": "json",
-            "observation_start": start.isoformat(),
-        }
+        """Today's (fully revised) values, indexed by observation date."""
+        rows = self._get_rows(series_id, observation_start=start.isoformat())
+        return _to_series(rows, series_id, index_field="date")
+
+    def first_releases(self, series_id: str, start: date, publication_lag_days: int) -> pd.Series:
+        """Each observation's first-published value, indexed by the date it was released.
+
+        Uses ALFRED, FRED's vintage archive. ALFRED only tracks releases from the series'
+        first archived vintage onward; observations that predate it are taken from that
+        earliest vintage and dated `observation date + publication_lag_days`, as before.
+        Falls back to today's revised values if ALFRED returns nothing.
+        """
+        rows = self._get_rows(
+            series_id,
+            observation_start=start.isoformat(),
+            realtime_start=ALFRED_ALL_START,
+            realtime_end=ALFRED_ALL_END,
+            output_type=ALFRED_INITIAL_RELEASE_ONLY,
+        )
+        releases = _first_release_series(rows, series_id)
+        if releases.empty:
+            logger.warning("ALFRED returned no releases for %s; using revised data", series_id)
+            return _shift(self.observations(series_id, start), publication_lag_days)
+
+        first_tracked_obs = min(pd.Timestamp(r["date"]) for r in rows)
+        first_release = releases.index[0]
+        earliest = self._get_rows(
+            series_id,
+            observation_start=start.isoformat(),
+            realtime_start=first_release.date().isoformat(),
+            realtime_end=first_release.date().isoformat(),
+        )
+        backfill = _to_series(earliest, series_id, index_field="date")
+        backfill = _shift(backfill[backfill.index < first_tracked_obs], publication_lag_days)
+        # Never let an older observation's value appear on/after a real release.
+        backfill = backfill[backfill.index < first_release]
+        return pd.concat([backfill, releases])
+
+    def _get_rows(self, series_id: str, **extra: str | int) -> list[dict]:
+        params = {"series_id": series_id, "api_key": self._api_key, "file_type": "json", **extra}
         last_error: Exception | None = None
         for attempt in range(1, self._retries + 1):
             try:
                 resp = httpx.get(FRED_URL, params=params, timeout=self._timeout)
                 resp.raise_for_status()
-                rows = resp.json()["observations"]
-                s = pd.Series(
-                    pd.to_numeric([r["value"] for r in rows], errors="coerce"),  # "." = missing
-                    index=pd.to_datetime([r["date"] for r in rows]),
-                    name=series_id,
-                )
-                return s.dropna()
+                return resp.json()["observations"]
             except (httpx.HTTPError, KeyError, ValueError) as exc:
                 last_error = exc
                 logger.warning(
                     "FRED %s attempt %d failed: %s", series_id, attempt, self._redact(exc)
                 )
-                time.sleep(2**attempt)
+                if attempt < self._retries:
+                    time.sleep(2**attempt)
         raise DataSourceError(f"FRED series {series_id} failed: {self._redact(last_error)}")
 
     def _redact(self, exc: Exception | None) -> str:
@@ -77,6 +141,7 @@ class LiveDataSource:
     """FRED (macro, rates, credit) + Yahoo Finance via yfinance (prices, volatility)."""
 
     name = "live"
+    release_dated_keys = frozenset(s.key for s in SERIES if s.alfred)
 
     def __init__(self, fred_api_key: str | None, timeout: float = 30.0) -> None:
         if not fred_api_key:
@@ -89,7 +154,11 @@ class LiveDataSource:
     def fetch(self, start: date) -> dict[str, pd.Series]:
         out: dict[str, pd.Series] = {}
         for spec in SERIES:
-            if spec.provider == "fred":
+            if spec.provider == "fred" and spec.alfred:
+                out[spec.key] = self._fred.first_releases(
+                    spec.source_id, start, spec.publication_lag_days
+                )
+            elif spec.provider == "fred":
                 out[spec.key] = self._fred.observations(spec.source_id, start)
         out.update(self._fetch_yahoo([s for s in SERIES if s.provider == "yahoo"], start))
         return out

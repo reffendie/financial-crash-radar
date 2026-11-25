@@ -15,7 +15,7 @@ combines them into a single **0–100 crash-risk score**, backtests that score a
 ```
 frontend/  React 18 + TypeScript + Vite + Recharts      → dashboard (port 5173)
 backend/   Python 3.11+ FastAPI + pandas + SQLAlchemy   → API, risk engine, scheduler (port 8000)
-             app/data/        FRED + Yahoo Finance clients, synthetic demo source
+             app/data/        FRED/ALFRED + Yahoo Finance clients, synthetic demo source
              app/engine/      point-in-time alignment, composite scoring, backtest
              app/indicators/  the 9 indicator definitions (one place to tune/add signals)
              app/services/    pipeline orchestration + daily APScheduler job
@@ -60,11 +60,11 @@ Interactive API docs: http://localhost:8000/docs
 | Trigger | Volatility (VIX) | Yahoo `^VIX` | 15% | 15 → 35 |
 | Trigger | Volatility term structure | `^VIX / ^VIX3M` | 10% | 0.88 → 1.05 (backwardation) |
 | Trigger | Credit spreads | FRED `BAA10Y` | 15% | level 2.0→3.5% and 3-month widening 0→0.75pp |
-| Trigger | Financial conditions | FRED `NFCI` | 10% | −0.5 → +0.5 |
+| Trigger | Financial conditions | ALFRED `NFCI` (first release) | 10% | −0.5 → +0.5 |
 | Trigger | Market trend | Yahoo `^GSPC` | 15% | vs 200-day avg +5%→−10%; drawdown −3%→−20% |
 | Fragility | Yield curve | FRED `T10Y3M` | 12% | inversion +0.5→−1.0%, plus a re-steepening-after-inversion signal |
 | Fragility | Labor market (Sahm rule) | FRED `SAHMREALTIME` | 8% | 0 → 0.5 |
-| Fragility | Valuation (market cap / GDP) | FRED `NCBEILQ027S`, `GDP` | 10% | expanding historical percentile 50th → 95th |
+| Fragility | Valuation (market cap / GDP) | ALFRED `NCBEILQ027S`, `GDP` (first release) | 10% | expanding historical percentile 50th → 95th |
 | Fragility | Market breadth | Yahoo `RSP / SPY` | 5% | 6-month relative change 0 → −8% |
 
 Each indicator becomes a 0–100 sub-score. The composite is the weighted average of the
@@ -82,6 +82,11 @@ small pure function plus a metadata entry, and a test checks that the weights st
 * **Point-in-time:** each series is shifted forward by its publication lag before
   alignment. For example, quarterly GDP isn't used until about 120 days after its reference
   date, and nothing is back-filled.
+* **First-release data for revised series:** `GDP`, `NCBEILQ027S` and `NFCI` are revised
+  after publication, so they come from ALFRED (FRED's archive of past versions). Each value
+  is the figure *as first published*, dated by its actual release day, so no publication
+  lag is needed for them. Observations older than ALFRED's archive for that series use the
+  earliest archived version plus the publication lag.
 * **Threshold table:** for each threshold, the share of days the score was at or above it,
   the *hit rate* (how often a 15%+ fall followed within 6 months), *events caught* (recall),
   and *lift* (hit rate ÷ base rate).
@@ -91,9 +96,15 @@ small pure function plus a metadata entry, and a test checks that the weights st
 
 Known limitations, worth reading before trusting the numbers:
 
-* FRED serves *revised* data. Macro series such as GDP were different when first published,
-  so the backtest is slightly optimistic for the fragility signals. ALFRED vintage data
-  would fix this.
+* ALFRED's archive starts in Dec 1991 for `GDP`, May 2011 for `NFCI` and Jun 2013 for
+  `NCBEILQ027S`. Before those dates the backtest uses values from the earliest archived
+  version, which were revised before then and may differ from what was known at the time;
+  this affects valuation and financial conditions in the 2000 and 2008 episodes. `NFCI`
+  didn't exist before 2011 at all; its earlier history was built later.
+* First releases are chained across GDP benchmark revisions, which can create small level
+  jumps in the market-cap/GDP ratio and its historical percentile.
+* The other FRED series use today's values. Market rates (`T10Y3M`, `BAA10Y`) are
+  essentially never revised, and `SAHMREALTIME` is already built from first-release data.
 * The thresholds and weights are hand-set from well-known historical behaviour, not
   fitted. That avoids overfitting but isn't optimised. With only about 6 bear markets since
   1990, any fitted model would be badly overfit.
@@ -107,7 +118,8 @@ APScheduler runs the pipeline Monday–Friday at **18:30 America/New_York**, aft
 close and once FRED has updated. Change this with `SCHEDULE_HOUR`, `SCHEDULE_MINUTE` and
 `SCHEDULE_TIMEZONE`. The scheduler runs inside the API process, so the backend has to stay
 running for the daily update to happen. Each run recomputes the full history, so data
-revisions are picked up, and is recorded in the `pipeline_runs` table. You can also click
+revisions are picked up (except for the ALFRED series, which deliberately keep their
+first-release values), and is recorded in the `pipeline_runs` table. You can also click
 **Refresh now** in the dashboard or call `POST /api/refresh`.
 
 ## API
@@ -124,7 +136,7 @@ revisions are picked up, and is recorded in the `pipeline_runs` table. You can a
 ## Development
 
 ```bash
-cd backend && pytest && ruff check . && ruff format --check .   # 18 tests, offline
+cd backend && pytest && ruff check . && ruff format --check .   # 24 tests, offline
 cd frontend && npm run typecheck && npm run build
 ```
 
@@ -135,7 +147,6 @@ cd frontend && npm run typecheck && npm run build
 
 * Email/Slack alerts when the score crosses the threshold (the pipeline already knows the
   previous and new values)
-* ALFRED vintage data for a fully point-in-time backtest
 * More signals: put/call ratio, margin debt (FINRA), high-yield OAS, % of S&P stocks above
   their 200-day average
 * Postgres instead of SQLite for multi-user deployment (only `DATABASE_URL` changes)

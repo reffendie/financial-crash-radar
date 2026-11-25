@@ -23,6 +23,7 @@ _EPISODES: tuple[tuple[float, int, float], ...] = (
 
 class DemoDataSource:
     name = "demo"
+    release_dated_keys: frozenset[str] = frozenset()  # all series are dated by observation
 
     def __init__(self, seed: int = 42, end: date | None = None) -> None:
         self._seed = seed

@@ -77,7 +77,7 @@ class PipelineService:
                 source = self._source_factory(s)
                 logger.info("Pipeline run %d: fetching from %s", run.id, source.name)
                 raw = source.fetch(s.history_start)
-                frame = build_frame(raw)
+                frame = build_frame(raw, release_dated=source.release_dated_keys)
                 result = compute_scores(frame, min_coverage=s.min_coverage)
                 backtest = run_backtest(result.composite, frame["spx"], s.alert_threshold)
                 rows = self._persist(session, frame, result)
@@ -118,7 +118,8 @@ class PipelineService:
                     },
                 )
             )
-        # Full recompute each run keeps history consistent with any data revisions.
+        # Full recompute each run keeps history consistent with any data revisions
+        # (ALFRED-sourced series keep their first-release values; see data/catalog.py).
         session.execute(delete(RiskScore))
         session.add_all(objects)
         session.flush()

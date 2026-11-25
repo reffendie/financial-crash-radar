@@ -43,6 +43,7 @@ def test_refresh_then_read_everything(client):
 def test_failed_run_is_recorded(tmp_path):
     class Broken:
         name = "broken"
+        release_dated_keys: frozenset[str] = frozenset()
 
         def fetch(self, start):
             raise DataSourceError("FRED_API_KEY is not set")

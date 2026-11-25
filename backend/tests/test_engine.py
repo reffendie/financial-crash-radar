@@ -53,6 +53,20 @@ def test_frame_applies_publication_lag_without_lookahead():
     assert frame.loc["2024-06-28", "gdp"] == 100.0  # Q2 value not public until late July
 
 
+def test_frame_does_not_shift_release_dated_series():
+    days = pd.bdate_range("2024-01-01", "2024-06-28")
+    spx = pd.Series(np.linspace(100, 110, len(days)), index=days)
+    # ALFRED-style: already indexed by the date each value was released
+    gdp = pd.Series([100.0], index=pd.to_datetime(["2024-04-25"]))
+    nfci = pd.Series([0.1], index=pd.to_datetime(["2024-04-01"]))
+    frame = build_frame({"spx": spx, "gdp": gdp, "nfci": nfci}, release_dated=frozenset({"gdp"}))
+    assert frame.loc["2024-04-25", "gdp"] == 100.0  # no extra 120-day shift
+    assert frame.loc["2024-04-24", "gdp"] != frame.loc["2024-04-24", "gdp"]  # NaN before release
+    # Series not marked as release-dated still get their publication lag (NFCI: 5 days)
+    assert frame.loc["2024-04-04", "nfci"] != frame.loc["2024-04-04", "nfci"]
+    assert frame.loc["2024-04-08", "nfci"] == 0.1
+
+
 def test_forward_drawdown():
     spx = pd.Series([100, 90, 80, 120, 130, 140.0])
     fwd = forward_drawdown(spx, horizon=2)
