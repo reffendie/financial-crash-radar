@@ -15,10 +15,15 @@ from app.api.routes import router
 from app.config import Settings, get_settings
 from app.db import RiskScore, make_engine, make_session_factory
 from app.services.pipeline import PipelineService, make_data_source
+from app.services.preview import PreviewService, QuoteSource, YahooQuoteSource, raw_cache_path
 from app.services.scheduler import build_scheduler
 
 
-def create_app(settings: Settings | None = None, source_factory=make_data_source) -> FastAPI:
+def create_app(
+    settings: Settings | None = None,
+    source_factory=make_data_source,
+    quote_source: QuoteSource | None = None,
+) -> FastAPI:
     settings = settings or get_settings()
     logging.basicConfig(
         level=settings.log_level, format="%(asctime)s %(levelname)s %(name)s: %(message)s"
@@ -35,6 +40,11 @@ def create_app(settings: Settings | None = None, source_factory=make_data_source
         app.state.settings = settings
         app.state.session_factory = session_factory
         app.state.pipeline = pipeline
+        app.state.preview = PreviewService(
+            raw_cache_path(settings.database_url),
+            quote_source or YahooQuoteSource(),
+            settings.min_coverage,
+        )
         app.state.scheduler = None
 
         if settings.scheduler_enabled:

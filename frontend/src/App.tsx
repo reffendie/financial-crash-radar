@@ -6,11 +6,13 @@ import { ScoreSummary } from "./components/ScoreSummary";
 import { HelpDrawer } from "./components/HelpDrawer";
 import { useDashboardData } from "./hooks/useDashboardData";
 import { useHashRoute } from "./hooks/useHashRoute";
+import { usePreview } from "./hooks/usePreview";
 
 export default function App() {
   const { status, latest, backtest, loading, error, noData, refreshing, triggerRefresh } = useDashboardData();
   const lastRun = status?.last_run;
   const route = useHashRoute();
+  const preview = usePreview(latest ? `${latest.date}:${lastRun?.id ?? ""}` : undefined);
 
   return (
     <div className="app">
@@ -44,7 +46,7 @@ export default function App() {
         )}
         {latest && (
           <>
-            <ScoreSummary latest={latest} />
+            <ScoreSummary latest={latest} preview={preview} />
             <HistoryChart asOf={latest.date} alertThreshold={latest.alert_threshold} />
             <IndicatorGrid indicators={latest.indicators} />
           </>

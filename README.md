@@ -19,7 +19,7 @@ backend/   Python 3.11+ FastAPI + pandas + SQLAlchemy   → API, risk engine, sc
              app/data/        FRED/ALFRED + Yahoo Finance clients, synthetic demo source
              app/engine/      point-in-time alignment, composite scoring, backtest
              app/indicators/  the 9 indicator definitions (one place to tune/add signals)
-             app/services/    pipeline orchestration + daily APScheduler job
+             app/services/    pipeline orchestration, daily APScheduler job, futures preview
              app/api/         REST endpoints
              tests/           pytest suite (runs fully offline on demo data)
 ```
@@ -135,6 +135,25 @@ revisions are picked up (except for the ALFRED series, which deliberately keep t
 first-release values), and is recorded in the `pipeline_runs` table. You can also click
 **Refresh now** in the dashboard or call `POST /api/refresh`.
 
+## Futures preview
+
+Between runs, the dashboard shows a **futures preview**: the score if the market closed at
+the current futures levels. It is a "what if it closed now" estimate, not a forecast of
+tomorrow.
+
+* S&P 500 = last cached close × the E-mini future's (`ES=F`) move since that close. Using the
+  move rather than the futures level keeps the futures basis out of it. On half-days the
+  reference is the 13:00 close; after a mid-session refresh it is the refresh time.
+* VIX and VIX3M = their latest Yahoo quote, only if it is newer than that reference.
+* Everything else (credit, NFCI, yield curve, Sahm, valuation inputs, breadth ETFs) is held
+  at its last value.
+
+Each pipeline run caches its raw series next to the database (`data/<db name>.raw.pkl`), so
+the preview never calls FRED. The preview is computed on request (memoised for 60 s) and is
+never stored, so it can't leak into the history or the backtest. It is only available with
+live data. Known limitation: across a quarterly futures roll (mid-March, June, September,
+December) the move includes the gap between the two contracts.
+
 ## API
 
 | Method | Path | Description |
@@ -143,13 +162,14 @@ first-release values), and is recorded in the `pipeline_runs` table. You can als
 | GET | `/api/status` | Running flag, last run, next scheduled run |
 | GET | `/api/risk/latest` | Latest composite, band, group scores, all indicator readings |
 | GET | `/api/risk/history?start=&end=&max_points=` | Daily score + S&P 500 (downsampled) |
+| GET | `/api/risk/preview` | Futures preview: score if the market closed at current futures/VIX levels (not stored) |
 | GET | `/api/backtest` | Threshold stats and bear-market episodes |
 | POST | `/api/refresh` | Start a pipeline run (202; 409 if one is already running) |
 
 ## Development
 
 ```bash
-cd backend && pytest && ruff check . && ruff format --check .   # 24 tests, offline
+cd backend && pytest && ruff check . && ruff format --check .   # runs offline
 cd frontend && npm run typecheck && npm run build
 ```
 

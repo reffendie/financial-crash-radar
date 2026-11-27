@@ -28,6 +28,39 @@ export interface RiskLatest {
   indicators: IndicatorReading[];
 }
 
+export interface PreviewInput {
+  key: string;
+  value: number | null;
+  as_of: string | null;
+  live: boolean; // false = held at the last close
+}
+
+export interface PreviewIndicator {
+  key: string;
+  score: number | null;
+  base_score: number | null;
+}
+
+/** Score if the market closed at current futures levels. Not a forecast. */
+export interface RiskPreview {
+  available: boolean;
+  reason: string | null;
+  base_date: string | null;
+  base_as_of: string | null; // when the base S&P 500 value was observed
+  base_is_close: boolean; // false = intraday price from a mid-session refresh
+  score: number | null;
+  band: Band | null;
+  trigger_score: number | null;
+  fragility_score: number | null;
+  base_score: number | null;
+  spx: number | null;
+  spx_change_pct: number | null;
+  es_price: number | null;
+  es_as_of: string | null;
+  inputs: PreviewInput[];
+  indicators: PreviewIndicator[];
+}
+
 export interface HistoryPoint {
   date: string;
   score: number | null;

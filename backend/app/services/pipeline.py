@@ -18,6 +18,7 @@ from app.db import PipelineRun, RiskScore
 from app.engine.backtest import run_backtest
 from app.engine.frame import build_frame
 from app.engine.scoring import band_for, compute_scores
+from app.services.preview import raw_cache_path, save_raw_cache
 
 logger = logging.getLogger(__name__)
 
@@ -80,7 +81,9 @@ class PipelineService:
             try:
                 source = self._source_factory(s)
                 logger.info("Pipeline run %d: fetching from %s", run.id, source.name)
+                fetched_at = datetime.now(UTC)
                 raw = source.fetch(s.history_start)
+                self._cache_raw(raw, source, fetched_at)
                 frame = build_frame(raw, release_dated=source.release_dated_keys)
                 result = compute_scores(frame, min_coverage=s.min_coverage)
                 backtest = run_backtest(result.composite, frame["spx"], s.alert_threshold)
@@ -95,6 +98,18 @@ class PipelineService:
             session.add(run)
             session.commit()
             return run
+
+    def _cache_raw(
+        self, raw: dict[str, pd.Series], source: DataSource, fetched_at: datetime
+    ) -> None:
+        # Raw series for the futures preview (services/preview.py), so it never refetches FRED.
+        path = raw_cache_path(self._settings.database_url)
+        if path is None:
+            return
+        try:
+            save_raw_cache(path, raw, source.release_dated_keys, source.name, fetched_at)
+        except OSError:
+            logger.warning("Could not write the raw-data cache to %s", path, exc_info=True)
 
     @staticmethod
     def _persist(session: Session, frame: pd.DataFrame, result) -> int:

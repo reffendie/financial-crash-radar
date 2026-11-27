@@ -15,8 +15,18 @@ from sqlalchemy.orm import Session
 from app.config import Settings
 from app.db import PipelineRun, RiskScore
 from app.indicators import INDICATORS
-from app.schemas import HistoryPoint, IndicatorReading, RiskLatest, RunStatus, Status
+from app.schemas import (
+    HistoryPoint,
+    IndicatorReading,
+    PreviewIndicator,
+    PreviewInput,
+    RiskLatest,
+    RiskPreview,
+    RunStatus,
+    Status,
+)
 from app.services.pipeline import PipelineBusyError, PipelineService
+from app.services.preview import PreviewService
 
 router = APIRouter(prefix="/api")
 
@@ -37,9 +47,14 @@ def get_pipeline(request: Request) -> PipelineService:
     return request.app.state.pipeline
 
 
+def get_preview(request: Request) -> PreviewService:
+    return request.app.state.preview
+
+
 SessionDep = Annotated[Session, Depends(get_session)]
 SettingsDep = Annotated[Settings, Depends(get_settings)]
 PipelineDep = Annotated[PipelineService, Depends(get_pipeline)]
+PreviewDep = Annotated[PreviewService, Depends(get_preview)]
 
 
 def _latest_run(session: Session) -> PipelineRun | None:
@@ -117,6 +132,43 @@ def risk_latest(session: SessionDep, settings: SettingsDep) -> RiskLatest:
         alert_threshold=settings.alert_threshold,
         data_source=run.data_source if run else settings.data_source,
         indicators=indicators,
+    )
+
+
+@router.get("/risk/preview", response_model=RiskPreview)
+def risk_preview(preview: PreviewDep) -> RiskPreview:
+    """Score if the market closed at the current E-mini futures and VIX levels.
+
+    Computed on request from the last run's cached data and live quotes; never stored.
+    """
+    p = preview.get()
+
+    def r1(x: float | None) -> float | None:
+        return None if x is None else round(x, 1)
+
+    return RiskPreview(
+        available=p.available,
+        reason=p.reason,
+        base_date=p.base_date.date() if p.base_date is not None else None,
+        base_as_of=p.base_as_of,
+        base_is_close=p.base_is_close,
+        score=r1(p.score),
+        band=p.band,
+        trigger_score=r1(p.trigger_score),
+        fragility_score=r1(p.fragility_score),
+        base_score=r1(p.base_score),
+        spx=None if p.spx is None else round(p.spx, 2),
+        spx_change_pct=None if p.spx_change_pct is None else round(p.spx_change_pct, 2),
+        es_price=p.es_price,
+        es_as_of=p.es_as_of,
+        inputs=[
+            PreviewInput(key=k, value=v.get("value"), as_of=v.get("as_of"), live=v["live"])
+            for k, v in p.vol.items()
+        ],
+        indicators=[
+            PreviewIndicator(key=k, score=r1(v["score"]), base_score=r1(v["base_score"]))
+            for k, v in p.indicators.items()
+        ],
     )
 
 

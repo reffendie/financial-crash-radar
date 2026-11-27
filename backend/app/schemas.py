@@ -32,6 +32,40 @@ class RiskLatest(BaseModel):
     indicators: list[IndicatorReading]
 
 
+class PreviewInput(BaseModel):
+    key: str
+    value: float | None
+    as_of: datetime | None
+    live: bool  # False = held at the last close (no quote newer than the close)
+
+
+class PreviewIndicator(BaseModel):
+    key: str
+    score: float | None
+    base_score: float | None
+
+
+class RiskPreview(BaseModel):
+    """Score if the market closed at current futures levels. Not a forecast."""
+
+    available: bool
+    reason: str | None
+    base_date: date | None  # the last close the preview starts from
+    base_as_of: datetime | None  # when that S&P 500 value was observed
+    base_is_close: bool  # False = an intraday price from a mid-session refresh
+    score: float | None
+    band: str | None
+    trigger_score: float | None
+    fragility_score: float | None
+    base_score: float | None
+    spx: float | None
+    spx_change_pct: float | None  # E-mini move since the last cash close
+    es_price: float | None
+    es_as_of: datetime | None
+    inputs: list[PreviewInput]
+    indicators: list[PreviewIndicator]
+
+
 class HistoryPoint(BaseModel):
     date: date
     score: float | None

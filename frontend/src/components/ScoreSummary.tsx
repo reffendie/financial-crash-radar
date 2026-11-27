@@ -1,8 +1,9 @@
-import type { RiskLatest } from "../api/types";
+import type { RiskLatest, RiskPreview } from "../api/types";
 import { BAND_META, colorFor, fmt, fmtDate } from "../lib/format";
+import { FuturesPreview } from "./FuturesPreview";
 import { RiskGauge } from "./RiskGauge";
 
-export function ScoreSummary({ latest }: { latest: RiskLatest }) {
+export function ScoreSummary({ latest, preview }: { latest: RiskLatest; preview: RiskPreview | null }) {
   const band = latest.band ? BAND_META[latest.band] : null;
   const delta = latest.change_1m;
   const alert = latest.score != null && latest.score >= latest.alert_threshold;
@@ -51,6 +52,7 @@ export function ScoreSummary({ latest }: { latest: RiskLatest }) {
             <dd>{fmt(latest.coverage * 100, 0)}%</dd>
           </div>
         </dl>
+        <FuturesPreview preview={preview} indicators={latest.indicators} />
       </div>
     </section>
   );
