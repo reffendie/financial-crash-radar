@@ -60,7 +60,7 @@ Interactive API docs: http://localhost:8000/docs
 |---|---|---|---|---|
 | Trigger | Volatility (VIX) | Yahoo `^VIX` | 15% | 15 → 35 |
 | Trigger | Volatility term structure | `^VIX / ^VIX3M` | 10% | 0.88 → 1.05 (backwardation) |
-| Trigger | Credit spreads | FRED `BAA10Y` | 15% | level 2.0→3.5% and 3-month widening 0→0.75pp |
+| Trigger | Credit spreads | FRED `BAA10Y` | 15% | distance above 2-year low 0.25→1.5pp and 3-month widening 0→0.75pp |
 | Trigger | Financial conditions | ALFRED `NFCI` (first release) | 10% | −0.5 → +0.5 |
 | Trigger | Market trend | Yahoo `^GSPC` | 15% | vs 200-day avg +5%→−10%; drawdown −3%→−20% |
 | Fragility | Yield curve | FRED `T10Y3M` | 12% | inversion +0.5→−1.0%, plus a re-steepening-after-inversion signal (dropped once the recession that followed is over) |

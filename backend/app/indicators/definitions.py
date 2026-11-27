@@ -69,8 +69,14 @@ def _vix_term_structure(df: pd.DataFrame) -> IndicatorResult:
 
 def _credit_spread(df: pd.DataFrame) -> IndicatorResult:
     spread = _col(df, "baa10y")
+    # Level is scored as the distance above the spread's own 2-year low, not a fixed floor.
+    # BAA10Y compares ~25-year bonds with the 10-year Treasury, so the 10s-30s Treasury slope
+    # moves its baseline for years at a time (e.g. ~1.6-1.9% in 2021-22), hiding real widening.
+    above_low = spread - spread.rolling(504, min_periods=252).min()
     change_3m = spread - spread.shift(63)
-    score = 0.5 * ramp(spread, calm=2.0, stress=3.5) + 0.5 * ramp(change_3m, calm=0.0, stress=0.75)
+    score = 0.5 * ramp(above_low, calm=0.25, stress=1.5) + 0.5 * ramp(
+        change_3m, calm=0.0, stress=0.75
+    )
     return IndicatorResult(value=spread, score=score)
 
 

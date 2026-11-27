@@ -71,15 +71,19 @@ export const INDICATOR_HELP: Record<string, IndicatorHelp> = {
     source: "FRED series BAA10Y (Moody's Baa corporate bond yield minus the 10-year Treasury yield), daily.",
     value: ["Reading = Baa corporate yield − 10-year Treasury yield (percentage points)"],
     score: [
-      "Level part = ramp(spread, calm = 2.0, stress = 3.5)",
+      "Level part = ramp(spread − its lowest value in the past 2 years (504 trading days), calm = 0.25, stress = 1.5)",
       "Change part = ramp(spread − spread 63 trading days ago, calm = 0, stress = +0.75)",
       "Score = 50% × level part + 50% × change part",
     ],
     reading:
-      "A spread near 2% is calm; 3.5% or more is stressed. A rise of 0.75 percentage points within about three months " +
-      "scores the change part at 100, even if the level is still moderate.",
+      "Within a quarter-point of its 2-year low is calm; 1.5 points or more above it is stressed. A rise of 0.75 " +
+      "percentage points within about three months scores the change part at 100. The level is measured from the " +
+      "spread's own recent low rather than a fixed number because Baa bonds mature in about 25 years, not 10, so " +
+      "the gap between 10- and 30-year Treasury yields shifts the spread's normal level for years at a time. A " +
+      "spread that stays high long enough becomes the new baseline and stops scoring. In 2022 the spread only rose " +
+      "from about 1.9% to 2.2%: that sell-off was driven by interest rates, not credit, so this indicator stayed low.",
     noExampleReason:
-      "The score also depends on the 3-month change in the spread, which the dashboard doesn't show, " +
+      "The score also depends on the spread's 2-year low and its 3-month change, which the dashboard doesn't show, " +
       "so only today's reading and score are given.",
   },
   fin_conditions: {

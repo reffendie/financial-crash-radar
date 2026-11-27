@@ -147,6 +147,18 @@ def test_yield_curve_forgets_inversion_after_recovery_but_rearms_on_new_inversio
     assert score.iloc[after_new_inversion] >= 50  # a new inversion re-arms the memory
 
 
+def test_credit_scores_widening_from_a_low_base_not_a_fixed_level():
+    # Two years near 1.6%, then a widening to 2.4% (below the old fixed 2.0-3.5% scale's midpoint)
+    low_base = _steps((504, 1.6), (130, 2.4))
+    score = _indicator("credit").compute(pd.DataFrame({"baa10y": low_base})).score
+    assert score.iloc[500] == 0  # flat at its 2-year low: calm
+    assert score.iloc[-1] == pytest.approx(50 * (0.8 - 0.25) / 1.25)  # 0.8 above the 2-year low
+    # A permanently high but flat spread stops scoring once it becomes the new 2-year low
+    high_flat = _steps((800, 3.5))
+    score = _indicator("credit").compute(pd.DataFrame({"baa10y": high_flat})).score
+    assert score.dropna().iloc[-1] == 0
+
+
 def test_band_stats_cover_every_scored_day():
     raw = DemoDataSource(end=date(2026, 6, 30)).fetch(date(1995, 1, 1))
     frame = build_frame(raw)
