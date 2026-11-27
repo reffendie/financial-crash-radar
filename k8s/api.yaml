@@ -1,0 +1,69 @@
+# The API runs the daily scheduler in-process and writes SQLite on a ReadWriteOnce volume,
+# so it must be exactly one replica, replaced with Recreate (never two pods at once).
+# Scaling out needs Postgres and moving the scheduler to a CronJob first.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: crash-radar-api
+  labels: {app: crash-radar, component: api}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels: {app: crash-radar, component: api}
+  template:
+    metadata:
+      labels: {app: crash-radar, component: api}
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: api
+          image: crash-radar-api:latest
+          ports:
+            - {name: http, containerPort: 8000}
+          envFrom:
+            - configMapRef: {name: crash-radar-config}
+          env:
+            - name: FRED_API_KEY
+              valueFrom:
+                secretKeyRef: {name: crash-radar-secrets, key: FRED_API_KEY}
+            - {name: HOME, value: /tmp}  # yfinance writes a small cache under $HOME
+          volumeMounts:
+            - {name: data, mountPath: /data}
+            - {name: tmp, mountPath: /tmp}
+          readinessProbe:
+            httpGet: {path: /api/health, port: http}
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: {path: /api/health, port: http}
+            initialDelaySeconds: 20
+            periodSeconds: 30
+            timeoutSeconds: 5
+          resources:
+            requests: {cpu: 100m, memory: 384Mi}
+            limits: {memory: 1Gi}  # a full pipeline run holds ~35 years of daily data in pandas
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: crash-radar-data}
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: crash-radar-api
+  labels: {app: crash-radar, component: api}
+spec:
+  selector: {app: crash-radar, component: api}
+  ports:
+    - {name: http, port: 8000, targetPort: http}

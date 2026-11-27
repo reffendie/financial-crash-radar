@@ -1,0 +1,14 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: crash-radar-config
+data:
+  DATA_SOURCE: live
+  DATABASE_URL: sqlite:////data/crash_radar.db
+  SCHEDULER_ENABLED: "true"
+  SCHEDULE_HOUR: "18"
+  SCHEDULE_MINUTE: "30"
+  SCHEDULE_TIMEZONE: America/New_York
+  RUN_ON_STARTUP_IF_EMPTY: "true"
+  ALERT_THRESHOLD: "50"
+  LOG_LEVEL: INFO

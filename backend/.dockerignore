@@ -1,0 +1,9 @@
+# Keep secrets, local data and dev artefacts out of the build context
+.env
+.env.*
+data/
+.venv/
+tests/
+**/__pycache__/
+.pytest_cache/
+.ruff_cache/

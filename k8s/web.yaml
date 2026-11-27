@@ -1,0 +1,43 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: crash-radar-web
+  labels: {app: crash-radar, component: web}
+spec:
+  replicas: 2
+  selector:
+    matchLabels: {app: crash-radar, component: web}
+  template:
+    metadata:
+      labels: {app: crash-radar, component: web}
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: web
+          image: crash-radar-web:latest
+          ports:
+            - {name: http, containerPort: 8080}
+          readinessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 30
+          resources:
+            requests: {cpu: 20m, memory: 32Mi}
+            limits: {memory: 128Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: crash-radar-web
+  labels: {app: crash-radar, component: web}
+spec:
+  selector: {app: crash-radar, component: web}
+  ports:
+    - {name: http, port: 80, targetPort: http}

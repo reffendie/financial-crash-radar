@@ -1,0 +1,19 @@
+# Exposes only the web Service; nginx in that pod proxies /api to the API.
+# Set the host and ingressClassName for your cluster. The dashboard has no login and
+# POST /api/refresh is open, so keep it internal or put auth in front of it.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: crash-radar
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: crash-radar.example.internal
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: crash-radar-web
+                port: {name: http}

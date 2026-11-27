@@ -176,6 +176,47 @@ cd frontend && npm run typecheck && npm run build
 `make dev-backend`, `make dev-frontend`, `make test` and `make demo` are shortcuts.
 `docker compose up` runs the backend in a container with a persistent data volume.
 
+## Kubernetes
+
+Manifests are in `k8s/` (plain YAML plus a `kustomization.yaml`). Two images:
+
+* `crash-radar-api` (`backend/Dockerfile`): the FastAPI app with the daily scheduler.
+* `crash-radar-web` (`frontend/Dockerfile`): the built dashboard served by unprivileged
+  nginx on port 8080, which also proxies `/api` to the API Service. The browser sees one
+  origin, so no CORS setup is needed.
+
+```bash
+# 1. Build and push the images (replace REGISTRY)
+docker build -t REGISTRY/crash-radar-api:v1 backend && docker push REGISTRY/crash-radar-api:v1
+docker build -t REGISTRY/crash-radar-web:v1 frontend && docker push REGISTRY/crash-radar-web:v1
+cd k8s && kustomize edit set image \
+  crash-radar-api=REGISTRY/crash-radar-api:v1 crash-radar-web=REGISTRY/crash-radar-web:v1
+
+# 2. Namespace + FRED key Secret (from your shell, never from a committed file)
+kubectl apply -f namespace.yaml
+kubectl -n crash-radar create secret generic crash-radar-secrets \
+  --from-literal=FRED_API_KEY="$FRED_API_KEY"
+
+# 3. Everything else (edit the host/ingressClassName in ingress.yaml first)
+kubectl apply -k .
+kubectl -n crash-radar port-forward svc/crash-radar-web 8080:80   # or use the Ingress
+```
+
+Constraints:
+
+* **The API must stay at one replica** (`strategy: Recreate`). It writes SQLite on a
+  ReadWriteOnce volume and runs the scheduler in-process; two pods would fight over the file
+  and run the pipeline twice. Scaling out needs Postgres and a CronJob calling
+  `POST /api/refresh` instead of the in-process scheduler.
+* The volume (`crash-radar-data`, 1 Gi) holds the database and the futures-preview cache. On
+  first start with an empty volume, the API runs the pipeline once in the background.
+* Settings live in the `crash-radar-config` ConfigMap (same names as the env vars). Set
+  `DATA_SOURCE=demo` to run without a FRED key.
+* The dashboard has no login and `POST /api/refresh` is open. Keep the Ingress internal or
+  put authentication in front of it.
+* On a local cluster without a registry (kind, Docker Desktop), load the images into the
+  cluster and use a non-`latest` tag so Kubernetes doesn't try to pull them.
+
 ## Ideas for next steps
 
 * Email/Slack alerts when the score crosses the threshold (the pipeline already knows the

@@ -1,0 +1,10 @@
+# SQLite database + the raw-series cache used by the futures preview.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: crash-radar-data
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 1Gi
