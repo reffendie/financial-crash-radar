@@ -1,6 +1,7 @@
 import { BacktestPanel } from "./components/BacktestPanel";
 import { ChangesCard } from "./components/ChangesCard";
 import { FedPage } from "./components/FedPage";
+import { RecessionPage } from "./components/RecessionPage";
 import { Header } from "./components/Header";
 import { HistoryChart } from "./components/HistoryChart";
 import { IndicatorGrid } from "./components/IndicatorGrid";
@@ -14,7 +15,8 @@ export default function App() {
   const { status, latest, backtest, loading, error, noData, refreshing, triggerRefresh } = useDashboardData();
   const lastRun = status?.last_run;
   const route = useHashRoute();
-  const preview = usePreview(latest ? `${latest.date}:${lastRun?.id ?? ""}` : undefined, route.page !== "fed");
+  const onRadar = route.page === "dashboard" || route.page === "help";
+  const preview = usePreview(latest ? `${latest.date}:${lastRun?.id ?? ""}` : undefined, onRadar);
 
   return (
     <div className="app">
@@ -22,6 +24,8 @@ export default function App() {
       <main>
         {route.page === "fed" ? (
           <FedPage />
+        ) : route.page === "recession" ? (
+          <RecessionPage />
         ) : (
           <>
         {error && (

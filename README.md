@@ -189,6 +189,36 @@ FOMC decision dates are hard-coded in `backend/app/fed/calendar.py` with their s
 them when the Fed publishes a new schedule. The page needs live data (unavailable in demo
 mode). FRED data is memoised for 6 hours and futures for 10 minutes; nothing is stored.
 
+## Recession odds page
+
+`#/recession` shows the chance of a US recession 6 and 12 months ahead, from three independent
+sources shown side by side (each defines the event differently, so they're never averaged):
+
+| Source | Question it answers |
+|---|---|
+| **Our model** | Will an NBER recession *start* within the next 12 (or 6) months? |
+| **NY Fed model** | Will the US be *in* recession 12 months from now? |
+| **Prediction markets** (Kalshi, Polymarket) | Two negative GDP quarters (Polymarket also counts an NBER call) by the market's end date |
+
+- **Our model** is a ridge logistic regression on the 10-year minus 3-month Treasury spread,
+  fitted on NBER recession starts since 1968. Labels count only once NBER would have dated the
+  recession (about 12 months later). The page replays it month by month since 1985 using only
+  what was known at the time and shows its track record: warnings 9–24 months before the 1990,
+  2001 and 2008 recessions (2020's came from the 2019 inversion, but COVID caused that recession),
+  plus false alarms, including 90–99% through 2022–24 with no recession. At 6 months no model
+  beat the long-run average in testing, so the page leads with the average there.
+  An offline test of other inputs (credit spreads, jobless claims, Fed hikes, building permits,
+  S&P 500) found none improved on the yield curve alone.
+- **NY Fed model**: the New York Fed's published probit,
+  `Φ(−0.5333 − 0.6330 × spread)`, with the 3-month bill on a bond-equivalent basis (matches
+  their published values, e.g. 12.4% for Oct 2026).
+- **Markets**: Kalshi series `KXRECSSNBER` and Polymarket "US recession by end of …" events, from
+  their public APIs (no keys). Markets that settle within weeks are greyed out.
+
+It's separate from the crash-risk score: nothing is stored, and nothing feeds the score. FRED data
+and the fitted model are cached for 6 hours, market prices for 10 minutes. It needs live data
+(unavailable in demo mode). Code: `backend/app/recession/`.
+
 ## API
 
 | Method | Path | Description |
@@ -199,6 +229,7 @@ mode). FRED data is memoised for 6 hours and futures for 10 minutes; nothing is 
 | GET | `/api/risk/history?start=&end=&max_points=` | Daily score + S&P 500 (downsampled) |
 | GET | `/api/risk/changes?days=1` | Score change vs. N trading days earlier, split into each indicator's contribution |
 | GET | `/api/risk/preview` | Futures preview: score if the market closed at current futures/VIX levels (not stored) |
+| GET | `/api/recession` | Recession odds: our yield-curve model, the NY Fed model, prediction markets, track record |
 | GET | `/api/fed` | Inflation measures, expectations, Taylor rule, market-implied FOMC odds and rate path |
 | GET | `/api/backtest` | Threshold stats and bear-market episodes |
 | POST | `/api/refresh` | Start a pipeline run (202; 409 if one is already running) |

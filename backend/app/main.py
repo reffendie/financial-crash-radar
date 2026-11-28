@@ -17,6 +17,8 @@ from app.config import Settings, get_settings
 from app.data.sources import FredClient
 from app.db import PipelineRun, RiskScore, make_engine, make_session_factory
 from app.fed.service import FedService, FuturesSource, YahooFedFunds
+from app.recession.markets import Kalshi, MarketSource, Polymarket
+from app.recession.service import RecessionService
 from app.services.pipeline import PipelineService, make_data_source
 from app.services.preview import PreviewService, QuoteSource, YahooQuoteSource, raw_cache_path
 from app.services.scheduler import build_scheduler
@@ -27,6 +29,7 @@ def create_app(
     source_factory=make_data_source,
     quote_source: QuoteSource | None = None,
     fed_service: FedService | None = None,
+    recession_service: RecessionService | None = None,
 ) -> FastAPI:
     settings = settings or get_settings()
     logging.basicConfig(
@@ -50,6 +53,7 @@ def create_app(
             settings.min_coverage,
         )
         app.state.fed = fed_service or _make_fed_service(settings)
+        app.state.recession = recession_service or _make_recession_service(settings)
         app.state.scheduler = None
 
         # A run left "running" by a killed process (OOM, pod replaced) can never finish.
@@ -107,16 +111,26 @@ def create_app(
     return app
 
 
-def _make_fed_service(settings: Settings, futures: FuturesSource | None = None) -> FedService:
-    """Live FRED + Yahoo futures; in demo mode (or without a key) the page is unavailable."""
-    fred = None
+def _live_fred(settings: Settings) -> FredClient | None:
     if settings.data_source == "live" and settings.fred_api_key:
-        fred = FredClient(
+        return FredClient(
             settings.fred_api_key,
             timeout=settings.http_timeout_seconds,
             alfred_timeout=settings.alfred_timeout_seconds,
         )
-    return FedService(fred, futures or YahooFedFunds())
+    return None
+
+
+def _make_recession_service(
+    settings: Settings, markets: list[MarketSource] | None = None
+) -> RecessionService:
+    """Live FRED + prediction markets; unavailable in demo mode (or without a key)."""
+    return RecessionService(_live_fred(settings), markets or [Kalshi(), Polymarket()])
+
+
+def _make_fed_service(settings: Settings, futures: FuturesSource | None = None) -> FedService:
+    """Live FRED + Yahoo futures; in demo mode (or without a key) the page is unavailable."""
+    return FedService(_live_fred(settings), futures or YahooFedFunds())
 
 
 app = create_app()

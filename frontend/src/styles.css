@@ -219,3 +219,11 @@ a { color: var(--navy); }
 .change-fill { position: absolute; top: 0; bottom: 0; border-radius: 6px; }
 .change-value { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
 @media (max-width: 700px) { .change-row { grid-template-columns: 1fr 4rem; } .change-bar { display: none; } }
+
+/* Recession odds */
+.rec-markets { width: 100%; border-collapse: collapse; }
+.rec-markets th, .rec-markets td { text-align: left; padding: 0.45rem 0.5rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+.rec-markets th.num, .rec-markets td.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rec-markets tr.muted td { color: var(--muted); }
+.rec-prob { font-size: 1.15rem; font-weight: 700; }
+.table-wrap { overflow-x: auto; }

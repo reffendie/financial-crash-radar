@@ -95,6 +95,73 @@ class RiskChanges(BaseModel):
     indicators: list[IndicatorChange]  # sorted by size of contribution, largest first
 
 
+class RecessionWarning(BaseModel):
+    start: date  # first month of the NBER recession
+    months_ahead: int | None  # first month at/above the alarm line within 24 months before
+
+
+class RecessionFalseAlarm(BaseModel):
+    start: date
+    end: date
+    peak: float
+
+
+class RecessionModel(BaseModel):
+    """Our model: P(an NBER recession starts within h months), yield curve only."""
+
+    probability_12m: float
+    base_rate_12m: float
+    probability_6m: float
+    base_rate_6m: float
+    labels_known_through: date
+    alarm_threshold: float
+    alarm_months: int
+    alarm_hit_rate: float | None  # share of alarm months followed by a recession start
+    warnings: list[RecessionWarning]
+    false_alarms: list[RecessionFalseAlarm]
+
+
+class NyFedRecession(BaseModel):
+    """NY Fed model: P(in recession 12 months later)."""
+
+    probability_12m: float
+    month: date
+    target_month: date
+
+
+class RecessionMarket(BaseModel):
+    venue: str
+    question: str
+    resolves: str
+    closes: datetime | None
+    probability: float
+    bid: float | None
+    ask: float | None
+    volume_24h: float | None
+    url: str
+
+
+class RecessionHistoryPoint(BaseModel):
+    date: date
+    model_12m: float | None  # what our model said at the time (real-time refits)
+    nyfed_12m: float | None
+    recession: bool
+
+
+class RecessionPage(BaseModel):
+    available: bool
+    reason: str | None = None
+    as_of: date | None = None
+    spread: float | None = None  # 10y - 3m, bill on a discount basis
+    spread_bey: float | None = None  # bill on a bond-equivalent basis (NY Fed)
+    model: RecessionModel | None = None
+    nyfed: NyFedRecession | None = None
+    markets: list[RecessionMarket] = []
+    market_errors: list[str] = []
+    markets_fetched_at: datetime | None = None
+    history: list[RecessionHistoryPoint] = []
+
+
 class HistoryPoint(BaseModel):
     date: date
     score: float | None

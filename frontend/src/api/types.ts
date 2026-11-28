@@ -89,6 +89,71 @@ export interface RiskChanges {
   indicators: IndicatorChange[];
 }
 
+export interface RecessionWarning {
+  start: string; // first month of the NBER recession
+  months_ahead: number | null; // first month at/above the alarm line within 24 months before
+}
+
+export interface RecessionFalseAlarm {
+  start: string;
+  end: string;
+  peak: number;
+}
+
+/** Our model: P(an NBER recession starts within h months), yield curve only. */
+export interface RecessionModel {
+  probability_12m: number;
+  base_rate_12m: number;
+  probability_6m: number;
+  base_rate_6m: number;
+  labels_known_through: string;
+  alarm_threshold: number;
+  alarm_months: number;
+  alarm_hit_rate: number | null;
+  warnings: RecessionWarning[];
+  false_alarms: RecessionFalseAlarm[];
+}
+
+/** NY Fed model: P(in recession 12 months later). */
+export interface NyFedRecession {
+  probability_12m: number;
+  month: string;
+  target_month: string;
+}
+
+export interface RecessionMarket {
+  venue: string;
+  question: string;
+  resolves: string;
+  closes: string | null;
+  probability: number;
+  bid: number | null;
+  ask: number | null;
+  volume_24h: number | null;
+  url: string;
+}
+
+export interface RecessionHistoryPoint {
+  date: string;
+  model_12m: number | null;
+  nyfed_12m: number | null;
+  recession: boolean;
+}
+
+export interface RecessionPage {
+  available: boolean;
+  reason?: string | null;
+  as_of?: string | null;
+  spread?: number | null;
+  spread_bey?: number | null;
+  model?: RecessionModel | null;
+  nyfed?: NyFedRecession | null;
+  markets: RecessionMarket[];
+  market_errors: string[];
+  markets_fetched_at?: string | null;
+  history: RecessionHistoryPoint[];
+}
+
 export interface HistoryPoint {
   date: string;
   score: number | null;

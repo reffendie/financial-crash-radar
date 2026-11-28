@@ -11,6 +11,7 @@ interface Props {
 
 export function Header({ status, refreshing, onRefresh, page }: Props) {
   const run = status?.last_run;
+  const onRadar = page === "dashboard" || page === "help"; // help opens over the radar
   return (
     <header className="topbar">
       <a className="brand" href="#">
@@ -22,8 +23,11 @@ export function Header({ status, refreshing, onRefresh, page }: Props) {
         {status?.data_source === "demo" && <span className="badge demo">DEMO DATA</span>}
       </a>
       <nav className="tabs" aria-label="Pages">
-        <a href="#" aria-current={page !== "fed" ? "page" : undefined}>
+        <a href="#" aria-current={onRadar ? "page" : undefined}>
           Crash radar
+        </a>
+        <a href="#/recession" aria-current={page === "recession" ? "page" : undefined}>
+          Recession odds
         </a>
         <a href="#/fed" aria-current={page === "fed" ? "page" : undefined}>
           Inflation &amp; Fed
@@ -39,7 +43,7 @@ export function Header({ status, refreshing, onRefresh, page }: Props) {
           )}
           {status?.next_scheduled_run && <div>Next scheduled: {fmtDateTime(status.next_scheduled_run)}</div>}
         </div>
-        {page !== "fed" && (
+        {onRadar && (
           <button className="primary" onClick={onRefresh} disabled={refreshing}>
             {refreshing ? "Updating…" : "Refresh now"}
           </button>

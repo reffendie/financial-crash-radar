@@ -17,6 +17,7 @@ from app.db import PipelineRun, RiskScore
 from app.engine.attribution import contributions
 from app.fed.service import FedService
 from app.indicators import INDICATORS
+from app.recession.service import RecessionService
 from app.schemas import (
     FedDashboard,
     HistoryPoint,
@@ -24,6 +25,7 @@ from app.schemas import (
     IndicatorReading,
     PreviewIndicator,
     PreviewInput,
+    RecessionPage,
     RiskChanges,
     RiskLatest,
     RiskPreview,
@@ -65,6 +67,13 @@ SettingsDep = Annotated[Settings, Depends(get_settings)]
 PipelineDep = Annotated[PipelineService, Depends(get_pipeline)]
 PreviewDep = Annotated[PreviewService, Depends(get_preview)]
 FedDep = Annotated[FedService, Depends(get_fed)]
+
+
+def get_recession(request: Request) -> RecessionService:
+    return request.app.state.recession
+
+
+RecessionDep = Annotated[RecessionService, Depends(get_recession)]
 
 
 def _latest_run(session: Session) -> PipelineRun | None:
@@ -277,6 +286,13 @@ def downsample_min_max(rows: list, max_points: int, key) -> list:
     if out[-1] is not rows[-1]:
         out.append(rows[-1])  # always include the latest point
     return out
+
+
+@router.get("/recession", response_model=RecessionPage)
+def recession_page(recession: RecessionDep) -> RecessionPage:
+    """Recession odds 6/12 months ahead: our yield-curve model, the NY Fed model and prediction
+    markets. Separate from the crash-risk score; nothing here is stored."""
+    return RecessionPage.model_validate(recession.get())
 
 
 @router.get("/fed", response_model=FedDashboard)
