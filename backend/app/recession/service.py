@@ -17,6 +17,7 @@ from zoneinfo import ZoneInfo
 import pandas as pd
 
 from app.recession import model as M
+from app.recession.drivers import DRIVER_DAILY, DRIVER_SERIES, build_drivers, driver_start
 from app.recession.markets import MarketQuote, MarketSource
 
 logger = logging.getLogger(__name__)
@@ -148,7 +149,18 @@ class RecessionService:
             for sid in SERIES
         }
         today = now.astimezone(ZoneInfo("America/New_York")).date()
-        self._model = ModelSnapshot(now, build_models(series, today))
+        data = build_models(series, today)
+        # Drivers: each series on its own, so one failed download only blanks its row.
+        dseries, missing = {}, []
+        for sid in DRIVER_SERIES + DRIVER_DAILY:
+            try:
+                dseries[sid] = self._fred.observations(sid, driver_start(sid))
+            except Exception as exc:  # FredClient errors are already redacted
+                logger.warning("Recession page: %s fetch failed: %s", sid, exc)
+                missing.append(sid)
+        data["drivers"] = build_drivers(dseries, M.to_monthly(series["USREC"]).astype(int))
+        data["drivers_missing"] = missing
+        self._model = ModelSnapshot(now, data)
         return self._model
 
     def _market_snapshot(self, now: datetime) -> MarketSnapshot:

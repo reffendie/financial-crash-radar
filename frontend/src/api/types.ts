@@ -141,6 +141,26 @@ export interface RecessionHistoryPoint {
   recession: boolean;
 }
 
+/** One economic force that has caused past recessions. Monitoring only: not a model input. */
+export interface RecessionDriver {
+  key: string;
+  group: string;
+  label: string;
+  description: string;
+  unit: string;
+  watch: number;
+  stressed: number;
+  direction: "up" | "down"; // "up": higher is worse
+  digits: number;
+  signed: boolean; // a change (shown with +/-) rather than a level
+  value: number | null;
+  date: string | null;
+  year_ago: number | null;
+  pre_recession_median: number | null; // typical reading 6 months before past recessions
+  pre_recession_n: number;
+  status: "calm" | "watch" | "stressed" | "no data";
+}
+
 export interface RecessionPage {
   available: boolean;
   reason?: string | null;
@@ -153,6 +173,8 @@ export interface RecessionPage {
   market_errors: string[];
   markets_fetched_at?: string | null;
   history: RecessionHistoryPoint[];
+  drivers: RecessionDriver[];
+  drivers_missing: string[];
 }
 
 export interface HistoryPoint {

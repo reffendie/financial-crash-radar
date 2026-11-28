@@ -11,7 +11,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import type { RecessionMarket, RecessionPage as Page } from "../api/types";
+import type { RecessionDriver, RecessionMarket, RecessionPage as Page } from "../api/types";
 import { useRecession } from "../hooks/useRecession";
 import { fmt, fmtDate, fmtDateTime } from "../lib/format";
 
@@ -34,6 +34,7 @@ export function RecessionPage() {
   return (
     <>
       <HeadlineCard data={data} />
+      <DriversCard data={data} />
       <MarketsCard data={data} />
       <HistoryCard data={data} />
       <TrackRecordCard data={data} />
@@ -92,6 +93,104 @@ function verdict(p: number, base: number): string {
   if (p >= base * 1.5) return "Above the long-run average.";
   if (p <= base * 0.67) return "Below the long-run average.";
   return "About the long-run average: no warning sign from the yield curve.";
+}
+
+const STATUS_ORDER = ["stressed", "watch", "calm", "no data"] as const;
+
+function driverValue(d: RecessionDriver, v: number | null): string {
+  if (v == null) return "—";
+  const r = Number(v.toFixed(d.digits)) || 0; // also turns -0 into 0
+  const sign = d.signed && r > 0 ? "+" : "";
+  const unit = d.unit === "%" ? "%" : d.unit === "% net" ? "%" : ` ${d.unit}`;
+  return `${sign}${fmt(r, d.digits)}${unit}`;
+}
+
+function threshold(d: RecessionDriver): string {
+  const op = d.direction === "up" ? "≥" : "≤";
+  return `watch ${op} ${driverValue(d, d.watch)}, stressed ${op} ${driverValue(d, d.stressed)}`;
+}
+
+function DriversCard({ data }: { data: Page }) {
+  const drivers = data.drivers;
+  if (!drivers.length) return null;
+  const counts = STATUS_ORDER.map((s) => [s, drivers.filter((d) => d.status === s).length] as const).filter(
+    ([, n]) => n > 0,
+  );
+  const groups = [...new Set(drivers.map((d) => d.group))];
+  return (
+    <section className="card">
+      <h3>What drives recessions, and where each stands</h3>
+      <p className="small muted">
+        The forces behind past US recessions. A monitor, not a forecast: nothing here feeds the probabilities above.
+        Watch and stressed lines are fixed from economic history.
+      </p>
+      <div className="driver-summary">
+        {counts.map(([s, n]) => (
+          <span key={s} className={`driver-pill ${s.replace(" ", "-")}`}>
+            {n} {s}
+          </span>
+        ))}
+      </div>
+      <div className="table-wrap">
+        <table className="drivers">
+          <thead>
+            <tr>
+              <th>Driver</th>
+              <th className="num">Now</th>
+              <th className="num">A year ago</th>
+              <th className="num" title="Median reading 6 months before each past recession that the data covers">
+                Typical 6 mo before a recession
+              </th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {groups.map((g) => (
+              <DriverGroup key={g} group={g} drivers={drivers.filter((d) => d.group === g)} />
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {data.drivers_missing.length > 0 && (
+        <p className="small error">Could not fetch: {data.drivers_missing.join(", ")}.</p>
+      )}
+      <p className="small muted">
+        "Typical" is the median across past recessions the series covers (n shown); some series only start in the
+        1990s. Data: FRED (Fed, BEA, BLS, Census, EIA, University of Michigan), latest revised values.
+      </p>
+    </section>
+  );
+}
+
+function DriverGroup({ group, drivers }: { group: string; drivers: RecessionDriver[] }) {
+  return (
+    <>
+      <tr className="driver-group">
+        <td colSpan={5}>{group}</td>
+      </tr>
+      {drivers.map((d) => (
+        <tr key={d.key}>
+          <td>
+            <div className="driver-label">{d.label}</div>
+            <div className="small muted">{d.description}</div>
+          </td>
+          <td className="num">
+            <b>{driverValue(d, d.value)}</b>
+            <div className="small muted">{d.date ? fmtMonth(d.date) : ""}</div>
+          </td>
+          <td className="num">{driverValue(d, d.year_ago)}</td>
+          <td className="num">
+            {driverValue(d, d.pre_recession_median)}
+            <div className="small muted">{d.pre_recession_n ? `n=${d.pre_recession_n}` : ""}</div>
+          </td>
+          <td>
+            <span className={`driver-pill ${d.status.replace(" ", "-")}`}>{d.status}</span>
+            <div className="small muted">{threshold(d)}</div>
+          </td>
+        </tr>
+      ))}
+    </>
+  );
 }
 
 function MarketsCard({ data }: { data: Page }) {

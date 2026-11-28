@@ -8,6 +8,7 @@ import pandas as pd
 import pytest
 
 from app.recession import model as M
+from app.recession.drivers import DRIVERS, build_drivers, status
 from app.recession.markets import Kalshi, MarketQuote, Polymarket
 from app.recession.service import RecessionService
 
@@ -252,3 +253,36 @@ def test_fred_outage_serves_the_last_good_model():
 def test_api_reports_unavailable_in_demo(client):
     body = client.get("/api/recession").json()
     assert body["available"] is False and "live" in body["reason"]
+
+
+# --- drivers ----------------------------------------------------------------------------------
+
+
+def test_driver_status_respects_direction():
+    oil = next(d for d in DRIVERS if d.key == "oil")  # higher is worse
+    permits = next(d for d in DRIVERS if d.key == "permits")  # lower is worse
+    assert [status(oil, v) for v in (10, 25, 60, None)] == ["calm", "watch", "stressed", "no data"]
+    assert [status(permits, v) for v in (5, -10, -25)] == ["calm", "watch", "stressed"]
+
+
+def test_build_drivers_reads_now_year_ago_and_pre_recession():
+    months = pd.date_range("1990-01-01", "2026-10-01", freq="MS")
+    usrec = pd.Series(0, index=pd.period_range("1990-01", "2026-10", freq="M"))
+    usrec[P("2008-01") : P("2009-06")] = 1
+    usrec[P("2020-03") : P("2020-04")] = 1
+    sentiment = pd.Series(80.0, index=months)
+    sentiment[months >= "2026-01-01"] = 50.0
+    sentiment[(months == "2007-07-01")] = 70.0  # 6 months before Jan 2008
+    sentiment[(months == "2019-09-01")] = 90.0  # 6 months before Mar 2020
+    rows = {r["key"]: r for r in build_drivers({"UMCSENT": sentiment}, usrec)}
+    s = rows["sentiment"]
+    assert s["value"] == 50 and s["status"] == "stressed" and s["date"] == date(2026, 10, 1)
+    assert s["year_ago"] == 80
+    assert s["pre_recession_median"] == 80 and s["pre_recession_n"] == 2
+    assert rows["oil"]["status"] == "no data"  # its series wasn't supplied
+
+
+def test_service_reports_missing_driver_series():
+    d = RecessionService(FakeFred(), []).get(NOW)
+    assert len(d["drivers"]) == len(DRIVERS)
+    assert "WTISPLC" in d["drivers_missing"] and all(r["status"] == "no data" for r in d["drivers"])

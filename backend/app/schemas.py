@@ -149,6 +149,27 @@ class RecessionHistoryPoint(BaseModel):
     recession: bool
 
 
+class RecessionDriver(BaseModel):
+    """One economic force that has caused past recessions. Monitoring only: not a model input."""
+
+    key: str
+    group: str
+    label: str
+    description: str
+    unit: str
+    watch: float
+    stressed: float
+    direction: str  # "up": higher is worse; "down": lower is worse
+    digits: int
+    signed: bool  # a change (shown with +/-) rather than a level
+    value: float | None
+    date: date | None
+    year_ago: float | None
+    pre_recession_median: float | None  # typical reading 6 months before past recessions
+    pre_recession_n: int
+    status: str  # calm | watch | stressed | no data
+
+
 class RecessionPage(BaseModel):
     available: bool
     reason: str | None = None
@@ -161,6 +182,8 @@ class RecessionPage(BaseModel):
     market_errors: list[str] = []
     markets_fetched_at: datetime | None = None
     history: list[RecessionHistoryPoint] = []
+    drivers: list[RecessionDriver] = []
+    drivers_missing: list[str] = []
 
 
 class HistoryPoint(BaseModel):

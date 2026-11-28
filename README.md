@@ -216,6 +216,15 @@ sources shown side by side (each defines the event differently, so they're never
 - **Markets**: Kalshi series `KXRECSSNBER` and Polymarket "US recession by end of …" events, from
   their public APIs (no keys). Markets that settle within weeks are greyed out.
 
+**What drives recessions** (a panel on the same page) lists the forces behind past US recessions,
+grouped as Fed policy (real policy rate, hikes over 12 months), energy (oil vs a year ago), credit
+(bank lending standards, bank credit growth), housing (permits), business (capital-goods orders,
+profits), early job signs (temp help, factory hours, jobless claims) and consumers (sentiment).
+Each row shows today's reading, a year ago, the median reading 6 months before past recessions,
+and a calm / watch / stressed status against fixed lines set from economic history. It's a
+monitor, not a model: nothing is fitted, and nothing feeds the probabilities
+(`backend/app/recession/drivers.py`).
+
 It's separate from the crash-risk score: nothing is stored, and nothing feeds the score. FRED data
 and the fitted model are cached for 6 hours, market prices for 10 minutes. It needs live data
 (unavailable in demo mode). Code: `backend/app/recession/`.
