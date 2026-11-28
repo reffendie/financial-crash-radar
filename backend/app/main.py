@@ -13,7 +13,9 @@ from sqlalchemy import func, select
 
 from app.api.routes import router
 from app.config import Settings, get_settings
+from app.data.sources import FredClient
 from app.db import RiskScore, make_engine, make_session_factory
+from app.fed.service import FedService, FuturesSource, YahooFedFunds
 from app.services.pipeline import PipelineService, make_data_source
 from app.services.preview import PreviewService, QuoteSource, YahooQuoteSource, raw_cache_path
 from app.services.scheduler import build_scheduler
@@ -23,6 +25,7 @@ def create_app(
     settings: Settings | None = None,
     source_factory=make_data_source,
     quote_source: QuoteSource | None = None,
+    fed_service: FedService | None = None,
 ) -> FastAPI:
     settings = settings or get_settings()
     logging.basicConfig(
@@ -45,6 +48,7 @@ def create_app(
             quote_source or YahooQuoteSource(),
             settings.min_coverage,
         )
+        app.state.fed = fed_service or _make_fed_service(settings)
         app.state.scheduler = None
 
         if settings.scheduler_enabled:
@@ -57,6 +61,9 @@ def create_app(
                 settings.schedule_minute,
                 settings.schedule_timezone,
             )
+
+        if fed_service is None and settings.data_source == "live" and settings.warm_fed_on_startup:
+            threading.Thread(target=app.state.fed.warm, daemon=True).start()
 
         if settings.run_on_startup_if_empty:
             with session_factory() as s:
@@ -87,6 +94,18 @@ def create_app(
     )
     app.include_router(router)
     return app
+
+
+def _make_fed_service(settings: Settings, futures: FuturesSource | None = None) -> FedService:
+    """Live FRED + Yahoo futures; in demo mode (or without a key) the page is unavailable."""
+    fred = None
+    if settings.data_source == "live" and settings.fred_api_key:
+        fred = FredClient(
+            settings.fred_api_key,
+            timeout=settings.http_timeout_seconds,
+            alfred_timeout=settings.alfred_timeout_seconds,
+        )
+    return FedService(fred, futures or YahooFedFunds())
 
 
 app = create_app()

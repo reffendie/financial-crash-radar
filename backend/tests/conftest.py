@@ -18,6 +18,7 @@ def settings(tmp_path) -> Settings:
         database_url=f"sqlite:///{tmp_path}/test.db",
         scheduler_enabled=False,
         run_on_startup_if_empty=False,
+        warm_fed_on_startup=False,
         history_start=date(2000, 1, 1),
     )
 

@@ -19,6 +19,7 @@ backend/   Python 3.11+ FastAPI + pandas + SQLAlchemy   → API, risk engine, sc
              app/data/        FRED/ALFRED + Yahoo Finance clients, synthetic demo source
              app/engine/      point-in-time alignment, composite scoring, backtest
              app/indicators/  the 9 indicator definitions (one place to tune/add signals)
+             app/fed/         Inflation & Fed page: FOMC calendar, FedWatch math, Taylor rule
              app/services/    pipeline orchestration, daily APScheduler job, futures preview
              app/api/         REST endpoints
              tests/           pytest suite (runs fully offline on demo data)
@@ -154,6 +155,31 @@ never stored, so it can't leak into the history or the backtest. It is only avai
 live data. Known limitation: across a quarterly futures roll (mid-March, June, September,
 December) the move includes the gap between the two contracts.
 
+## Inflation & Fed page
+
+A second page (**Inflation & Fed** tab, `#/fed`) shows inflation and what markets expect the
+Fed to do. It is separate from the crash-risk score and feeds nothing into it.
+
+* **Inflation:** 12-month and 3-month annualised change in PCE, core PCE (the Fed's target
+  measure), CPI and core CPI, computed from the FRED index levels, plus the Dallas Fed
+  trimmed-mean PCE. Charted against the 2% target and the fed funds upper bound.
+* **Expectations:** 5-year and 5y5y-forward breakevens (`T5YIE`, `T5YIFR`) and the Michigan
+  1-year survey (`MICH`).
+* **Next FOMC decision:** cut/hold/hike odds from 30-day fed funds futures (Yahoo `ZQ<month><yy>.CBT`
+  contracts), using the CME FedWatch method. A contract settles on the month's average
+  effective rate, so for a decision on day d of an N-day month,
+  `average = d/N × rate before + (N−d)/N × rate after`. Where the month after a meeting has
+  no decision, its contract is used directly as the post-meeting rate. The expected change is
+  split between the two nearest 25 bp outcomes. Later meetings show the implied rate path
+  only. The generic `ZQ=F` symbol is avoided because Yahoo's front-month mapping jumps.
+* **Taylor rule:** r* + core PCE + 0.5 × (core PCE − 2) + 0.5 × output gap, with the gap from
+  Okun's law (−2 × (unemployment − CBO natural rate for the current quarter)), shown for r* of
+  0.5–1.0%. A benchmark, not a prediction.
+
+FOMC decision dates are hard-coded in `backend/app/fed/calendar.py` with their sources; update
+them when the Fed publishes a new schedule. The page needs live data (unavailable in demo
+mode). FRED data is memoised for 6 hours and futures for 10 minutes; nothing is stored.
+
 ## API
 
 | Method | Path | Description |
@@ -163,6 +189,7 @@ December) the move includes the gap between the two contracts.
 | GET | `/api/risk/latest` | Latest composite, band, group scores, all indicator readings |
 | GET | `/api/risk/history?start=&end=&max_points=` | Daily score + S&P 500 (downsampled) |
 | GET | `/api/risk/preview` | Futures preview: score if the market closed at current futures/VIX levels (not stored) |
+| GET | `/api/fed` | Inflation measures, expectations, Taylor rule, market-implied FOMC odds and rate path |
 | GET | `/api/backtest` | Threshold stats and bear-market episodes |
 | POST | `/api/refresh` | Start a pipeline run (202; 409 if one is already running) |
 

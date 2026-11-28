@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 
-export type Route = { page: "dashboard" } | { page: "help"; section: string | null };
+export type Route = { page: "dashboard" } | { page: "fed" } | { page: "help"; section: string | null };
 
-/** Tiny hash router: "" → dashboard, "#/help" → help, "#/help/<key>" → help at that section. */
+/** Tiny hash router: "" → dashboard, "#/fed" → Inflation & Fed, "#/help[/<key>]" → help. */
 function parse(hash: string): Route {
+  if (/^#\/fed\/?$/.test(hash)) return { page: "fed" };
   const m = hash.match(/^#\/help(?:\/([\w-]+))?\/?$/);
   return m ? { page: "help", section: m[1] ?? null } : { page: "dashboard" };
 }

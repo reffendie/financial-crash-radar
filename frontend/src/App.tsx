@@ -1,4 +1,5 @@
 import { BacktestPanel } from "./components/BacktestPanel";
+import { FedPage } from "./components/FedPage";
 import { Header } from "./components/Header";
 import { HistoryChart } from "./components/HistoryChart";
 import { IndicatorGrid } from "./components/IndicatorGrid";
@@ -16,8 +17,12 @@ export default function App() {
 
   return (
     <div className="app">
-      <Header status={status} refreshing={refreshing} onRefresh={triggerRefresh} />
+      <Header status={status} refreshing={refreshing} onRefresh={triggerRefresh} page={route.page} />
       <main>
+        {route.page === "fed" ? (
+          <FedPage />
+        ) : (
+          <>
         {error && (
           <div className="card error" role="alert">
             Could not reach the backend: {error}. Is the API running on port 8000?
@@ -52,6 +57,8 @@ export default function App() {
           </>
         )}
         {backtest && <BacktestPanel bt={backtest} />}
+          </>
+        )}
       </main>
       <footer className="small muted">
         US Financial Crash Radar estimates US market stress from public data (FRED, Yahoo Finance). No model can reliably predict

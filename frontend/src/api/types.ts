@@ -125,3 +125,83 @@ export interface Backtest {
   episodes: Episode[];
   bands?: BandStat[]; // absent in backtests saved before this field existed
 }
+
+// --- Inflation & Fed dashboard (mirrors FedDashboard in backend/app/schemas.py) ---
+
+export interface InflationMeasure {
+  key: string;
+  label: string;
+  period: string;
+  yoy: number | null;
+  yoy_prev: number | null;
+  annualised_3m: number | null;
+}
+
+export interface ExpectationReading {
+  key: string;
+  label: string;
+  value: number | null;
+  date: string;
+}
+
+export interface PolicyRate {
+  target_low: number | null;
+  target_high: number | null;
+  effr: number | null;
+  effr_date: string;
+}
+
+export interface TaylorRule {
+  low: number | null;
+  high: number | null;
+  core_pce_yoy: number;
+  unemployment: number | null;
+  natural_unemployment: number | null;
+  r_star_low: number;
+  r_star_high: number;
+}
+
+export interface MeetingPath {
+  date: string;
+  has_projections: boolean;
+  implied_rate: number;
+  change_bp: number;
+  cumulative_bp: number;
+}
+
+export interface MeetingOutcome {
+  change_bp: number;
+  probability: number;
+  target_low: number;
+  target_high: number;
+}
+
+export interface NextMeeting extends MeetingPath {
+  outcomes: MeetingOutcome[];
+}
+
+export interface FedHistoryPoint {
+  date: string;
+  core_pce: number | null;
+  pce: number | null;
+  core_cpi: number | null;
+  cpi: number | null;
+  fed_funds_upper: number | null;
+}
+
+/** Inflation measures and the market-implied FOMC path. Market pricing, not a forecast. */
+export interface FedDashboard {
+  available: boolean;
+  reason: string | null;
+  as_of: string | null;
+  policy: PolicyRate | null;
+  inflation: InflationMeasure[];
+  expectations: ExpectationReading[];
+  taylor: TaylorRule | null;
+  futures_start_rate: number | null;
+  futures_as_of: string | null;
+  futures_error: string | null;
+  next_meeting: NextMeeting | null;
+  meetings: MeetingPath[];
+  history: FedHistoryPoint[];
+}

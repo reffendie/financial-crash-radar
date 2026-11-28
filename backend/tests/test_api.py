@@ -54,6 +54,7 @@ def test_failed_run_is_recorded(tmp_path):
         database_url=f"sqlite:///{tmp_path}/f.db",
         scheduler_enabled=False,
         run_on_startup_if_empty=False,
+        warm_fed_on_startup=False,
         history_start=date(2020, 1, 1),
     )
     with TestClient(create_app(settings, source_factory=lambda s: Broken())) as c:

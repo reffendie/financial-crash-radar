@@ -37,6 +37,8 @@ class Settings(BaseSettings):
     schedule_minute: int = Field(default=30, ge=0, le=59)
     schedule_timezone: str = "America/New_York"
     run_on_startup_if_empty: bool = True
+    # Prefetch the Inflation & Fed page's FRED/futures data at startup (live mode only)
+    warm_fed_on_startup: bool = True
 
     # API
     cors_origins: list[str] = ["http://localhost:5173"]

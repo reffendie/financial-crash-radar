@@ -95,3 +95,87 @@ class Status(BaseModel):
     scheduler_enabled: bool
     next_scheduled_run: datetime | None
     last_run: RunStatus | None
+
+
+# --- Inflation & Fed dashboard -----------------------------------------------------------
+
+
+class InflationMeasure(BaseModel):
+    key: str
+    label: str
+    period: date  # month the latest reading refers to
+    yoy: float | None  # % change over 12 months
+    yoy_prev: float | None  # the same, one month earlier
+    annualised_3m: float | None  # last 3 months, annualised (None if not computable)
+
+
+class ExpectationReading(BaseModel):
+    key: str
+    label: str
+    value: float | None
+    date: date
+
+
+class PolicyRate(BaseModel):
+    target_low: float | None
+    target_high: float | None
+    effr: float | None
+    effr_date: date
+
+
+class TaylorRule(BaseModel):
+    """Benchmark for where policy "should" be, not a prediction."""
+
+    low: float | None  # with r* = r_star_low
+    high: float | None
+    core_pce_yoy: float
+    unemployment: float | None
+    natural_unemployment: float | None
+    r_star_low: float
+    r_star_high: float
+
+
+class MeetingPath(BaseModel):
+    date: date  # decision day
+    has_projections: bool  # Summary of Economic Projections ("dot plot") meeting
+    implied_rate: float  # market-implied EFFR after the meeting, %
+    change_bp: float  # expected change at this meeting
+    cumulative_bp: float  # expected change from today's rate
+
+
+class MeetingOutcome(BaseModel):
+    change_bp: float
+    probability: float  # 0..1
+    target_low: float
+    target_high: float
+
+
+class NextMeeting(MeetingPath):
+    outcomes: list[MeetingOutcome]
+
+
+class FedHistoryPoint(BaseModel):
+    date: date
+    core_pce: float | None = None
+    pce: float | None = None
+    core_cpi: float | None = None
+    cpi: float | None = None
+    fed_funds_upper: float | None = None
+
+
+class FedDashboard(BaseModel):
+    """Inflation measures and the market-implied FOMC path. Market pricing, not a forecast."""
+
+    available: bool
+    reason: str | None = None
+    as_of: datetime | None = None
+    policy: PolicyRate | None = None
+    inflation: list[InflationMeasure] = []
+    expectations: list[ExpectationReading] = []
+    taylor: TaylorRule | None = None
+    futures_start_rate: float | None = None
+    futures_as_of: datetime | None = None
+    futures_error: str | None = None
+    next_meeting: NextMeeting | None = None
+    meetings: list[MeetingPath] = []
+    history: list[FedHistoryPoint] = []

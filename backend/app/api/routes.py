@@ -14,8 +14,10 @@ from sqlalchemy.orm import Session
 
 from app.config import Settings
 from app.db import PipelineRun, RiskScore
+from app.fed.service import FedService
 from app.indicators import INDICATORS
 from app.schemas import (
+    FedDashboard,
     HistoryPoint,
     IndicatorReading,
     PreviewIndicator,
@@ -47,6 +49,10 @@ def get_pipeline(request: Request) -> PipelineService:
     return request.app.state.pipeline
 
 
+def get_fed(request: Request) -> FedService:
+    return request.app.state.fed
+
+
 def get_preview(request: Request) -> PreviewService:
     return request.app.state.preview
 
@@ -55,6 +61,7 @@ SessionDep = Annotated[Session, Depends(get_session)]
 SettingsDep = Annotated[Settings, Depends(get_settings)]
 PipelineDep = Annotated[PipelineService, Depends(get_pipeline)]
 PreviewDep = Annotated[PreviewService, Depends(get_preview)]
+FedDep = Annotated[FedService, Depends(get_fed)]
 
 
 def _latest_run(session: Session) -> PipelineRun | None:
@@ -212,6 +219,15 @@ def downsample_min_max(rows: list, max_points: int, key) -> list:
     if out[-1] is not rows[-1]:
         out.append(rows[-1])  # always include the latest point
     return out
+
+
+@router.get("/fed", response_model=FedDashboard)
+def fed_dashboard(fed: FedDep) -> FedDashboard:
+    """Inflation measures, policy rate and the fed-funds-futures-implied FOMC path.
+
+    Market-implied odds, not a forecast. Computed on request (memoised); never stored.
+    """
+    return FedDashboard.model_validate(fed.get())
 
 
 @router.get("/backtest")

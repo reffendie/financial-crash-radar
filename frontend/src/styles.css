@@ -177,3 +177,31 @@ a { color: var(--navy); }
   .stats { grid-template-columns: repeat(2, 1fr); }
   .summary-gauge { max-width: 320px; margin: 0 auto; }
 }
+
+/* Page tabs */
+.tabs { display: flex; gap: 0.25rem; align-self: flex-end; }
+.tabs a { padding: 0.45rem 0.8rem; border-radius: 8px 8px 0 0; text-decoration: none; color: var(--muted); font-weight: 600; font-size: 0.9rem; border-bottom: 2px solid transparent; }
+.tabs a[aria-current="page"] { color: var(--navy); border-bottom-color: var(--navy); }
+
+/* Inflation & Fed page */
+.fed-next { display: grid; grid-template-columns: minmax(180px, 1fr) 3fr; gap: 1.5rem; align-items: start; }
+.fed-big { font-size: 1.7rem; font-weight: 700; margin: 0.15rem 0 0.25rem; }
+.prob-bar { display: flex; height: 14px; border-radius: 7px; overflow: hidden; background: #f1f3f5; margin: 0.4rem 0; }
+.prob-legend { list-style: none; padding: 0; margin: 0.3rem 0 0.5rem; display: flex; flex-wrap: wrap; gap: 0.4rem 1.2rem; }
+.swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 0.35rem; vertical-align: 0; }
+.fed-path { display: grid; grid-template-columns: 3fr 2fr; gap: 1rem; align-items: start; }
+.fed-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.75rem; margin: 0.75rem 0 1rem; }
+.fed-tile { background: #f8f9fb; border-radius: 8px; padding: 0.6rem 0.75rem; display: flex; flex-direction: column; gap: 0.1rem; }
+.fed-tile.primary-tile { outline: 2px solid var(--navy); }
+.fed-tile-value { font-size: 1.35rem; font-weight: 700; }
+.fed-two { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+.fed-two .card { margin: 0; }
+.fed-list { margin: 0.6rem 0; display: grid; gap: 0.4rem; }
+.fed-list div { display: flex; justify-content: space-between; gap: 1rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
+.fed-list dt { color: var(--muted); font-size: 0.85rem; }
+.fed-list dd { margin: 0; font-weight: 600; }
+.hike { color: #e8590c; }
+.cut { color: #2f9e6b; }
+@media (max-width: 800px) {
+  .fed-next, .fed-path, .fed-two { grid-template-columns: 1fr; }
+}
