@@ -65,9 +65,11 @@ def test_scorecard_warnings_and_false_alarms():
     path[P("1989-06") : P("1990-07")] = 0.7  # warning 14 months ahead
     path[P("1986-01") : P("1986-03")] = 0.6  # nothing follows: false alarm
     y = M.start_targets(usrec, 12, P("1995-12"))
-    card = M.scorecard(path, y, usrec, 12)
+    path[P("1995-06") : P("1995-08")] = 0.8  # too recent to judge
+    card = M.scorecard(path, y, usrec, 12, last_known=P("1995-12"))
     assert card["warnings"] == [{"start": P("1990-08"), "months_ahead": 14}]
     assert [f["start"] for f in card["false_alarms"]] == [P("1986-01")]
+    assert [f["start"] for f in card["pending_alarms"]] == [P("1995-06")]
     assert 0 < card["alarm_hit_rate"] < 1
 
 
@@ -101,6 +103,24 @@ def test_kalshi_uses_the_bid_ask_midpoint(monkeypatch):
     monkeypatch.setattr("app.recession.markets.httpx.get", lambda *a, **k: Resp(data))
     [q] = Kalshi().fetch()
     assert q.probability == pytest.approx(0.23) and q.closes.year == 2028
+
+
+@pytest.mark.parametrize(
+    ("bid", "ask", "expected"),
+    [("0.0000", "0.0200", 0.01), ("0.0100", "0.9900", 0.07), ("0.2200", "0.2400", 0.23)],
+)
+def test_kalshi_zero_bid_counts_and_empty_books_fall_back(monkeypatch, bid, ask, expected):
+    market = {
+        "title": "Recession?",
+        "yes_bid_dollars": bid,
+        "yes_ask_dollars": ask,
+        "last_price_dollars": "0.0700",
+        "close_time": "2028-01-31T13:25:00Z",
+    }
+    monkeypatch.setattr(
+        "app.recession.markets.httpx.get", lambda *a, **k: Resp({"markets": [market]})
+    )
+    assert Kalshi().fetch()[0].probability == pytest.approx(expected)
 
 
 def test_polymarket_keeps_only_plain_recession_markets(monkeypatch):
@@ -153,8 +173,8 @@ class FakeFred:
 
 
 class FakeMarket:
-    def __init__(self, name, prob=0.3, error=None):
-        self.name, self.prob, self.error = name, prob, error
+    def __init__(self, name, prob=0.3, error=None, closes=datetime(2028, 1, 31, tzinfo=UTC)):
+        self.name, self.prob, self.error, self.closes = name, prob, error, closes
 
     def fetch(self):
         if self.error:
@@ -164,7 +184,7 @@ class FakeMarket:
                 self.name,
                 "Recession in 2027?",
                 "rules",
-                datetime(2028, 1, 31, tzinfo=UTC),
+                self.closes,
                 self.prob,
                 None,
                 None,
@@ -202,6 +222,21 @@ def test_one_market_outage_keeps_the_other_and_the_last_good_quotes():
     d = svc.get(NOW + timedelta(minutes=15))
     assert {m["venue"] for m in d["markets"]} == {"Kalshi", "Polymarket"}  # Kalshi: last good
     assert d["market_errors"] == ["Could not fetch Kalshi right now."]
+
+
+def test_outage_fallback_drops_markets_that_have_closed():
+    kalshi = FakeMarket("Kalshi", closes=NOW + timedelta(minutes=12))
+    svc = RecessionService(FakeFred(), [kalshi])
+    assert len(svc.get(NOW)["markets"]) == 1
+    kalshi.error = RuntimeError("down")
+    assert svc.get(NOW + timedelta(minutes=15))["markets"] == []
+
+
+def test_early_in_a_month_the_latest_month_with_data_is_shown():
+    # Dec 1: no December yields yet, so the page reports November rather than relabelling it.
+    d = RecessionService(FakeFred(), []).get(datetime(2026, 12, 1, 15, 0, tzinfo=UTC))
+    assert d["as_of"] == date(2026, 11, 1) and d["nyfed"]["month"] == date(2026, 11, 1)
+    assert d["history"][-1]["date"] == date(2026, 11, 1)
 
 
 def test_fred_outage_serves_the_last_good_model():

@@ -20,6 +20,7 @@ backend/   Python 3.11+ FastAPI + pandas + SQLAlchemy   → API, risk engine, sc
              app/engine/      point-in-time alignment, composite scoring, backtest
              app/indicators/  the 9 indicator definitions (one place to tune/add signals)
              app/fed/         Inflation & Fed page: FOMC calendar, FedWatch math, Taylor rule
+             app/recession/   Recession odds page: yield-curve models, prediction markets
              app/services/    pipeline orchestration, daily APScheduler job, futures preview
              app/api/         REST endpoints
              tests/           pytest suite (runs fully offline on demo data)

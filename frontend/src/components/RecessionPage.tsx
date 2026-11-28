@@ -176,9 +176,10 @@ function HistoryCard({ data }: { data: Page }) {
     const out: { from: string; to: string }[] = [];
     data.history.forEach((h, i) => {
       if (!h.recession) return;
-      const prev = data.history[i - 1];
-      if (prev?.recession) out[out.length - 1].to = h.date;
-      else out.push({ from: h.date, to: h.date });
+      // End each band at the next month so a one-month recession still shows.
+      const to = data.history[i + 1]?.date ?? h.date;
+      if (data.history[i - 1]?.recession) out[out.length - 1].to = to;
+      else out.push({ from: h.date, to });
     });
     return out;
   }, [data.history]);
@@ -265,6 +266,11 @@ function TrackRecordCard({ data }: { data: Page }) {
               </div>
             ))}
           </dl>
+          {m.pending_alarms.map((f) => (
+            <p key={f.start} className="small">
+              <b>Still open:</b> alarm since {fmtMonth(f.start)} (peak {pct(f.peak)}). Too recent to judge yet.
+            </p>
+          ))}
           <p className="small muted">The 2006–07 alarm was early: the recession began in January 2008.</p>
         </div>
       </div>

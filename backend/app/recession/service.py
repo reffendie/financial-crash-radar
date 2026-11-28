@@ -59,8 +59,8 @@ def build_models(series: dict[str, pd.Series], today: date) -> dict:
     end = pd.Period(today, "M")
     idx = pd.period_range(M.MODEL_START, end, freq="M")
     g, t = gs10.reindex(idx), tb3.reindex(idx)
-    # The current month may have no daily data yet (first days of a month): carry the last one.
-    g.iloc[-2:], t.iloc[-2:] = g.iloc[-2:].ffill(), t.iloc[-2:].ffill()
+    # No carry-forward: early in a month, before its first daily yields, the latest month with
+    # data is the previous one, and the page says so.
     spread = (g - t).dropna()  # discount basis, as in the tested model
     spread_bey = (g - M.bond_equivalent(t)).dropna()
     usrec = usrec.reindex(idx)
@@ -76,7 +76,7 @@ def build_models(series: dict[str, pd.Series], today: date) -> dict:
         }
     y12 = horizons[12]["y"]
     path = M.realtime_path(spread, y12, 12)
-    card = M.scorecard(path, y12, usrec, 12)
+    card = M.scorecard(path, y12, usrec, 12, last_known)
     nyfed = M.nyfed_probability(spread_bey)
 
     hist_idx = path.index
@@ -110,6 +110,10 @@ def build_models(series: dict[str, pd.Series], today: date) -> dict:
             "false_alarms": [
                 {"start": _month(f["start"]), "end": _month(f["end"]), "peak": _r(f["peak"])}
                 for f in card["false_alarms"]
+            ],
+            "pending_alarms": [
+                {"start": _month(f["start"]), "end": _month(f["end"]), "peak": _r(f["peak"])}
+                for f in card["pending_alarms"]
             ],
         },
         "nyfed": {
@@ -162,7 +166,10 @@ class RecessionService:
                 snap.quotes += quotes
             except Exception as exc:  # one venue down must not hide the rest
                 logger.warning("Recession page: %s fetch failed: %s", src.name, exc)
-                snap.quotes += prev.get(src.name, [])  # last good quotes, if any
+                # last good quotes, minus any market that has since closed
+                snap.quotes += [
+                    q for q in prev.get(src.name, []) if q.closes is None or q.closes > now
+                ]
                 snap.errors.append(f"Could not fetch {src.name} right now.")
         snap.quotes.sort(key=lambda q: (q.closes is None, q.closes or now, q.venue))
         self._mkt = snap

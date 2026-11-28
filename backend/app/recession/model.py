@@ -111,8 +111,14 @@ def realtime_path(spread: pd.Series, y: pd.Series, h: int) -> pd.Series:
     return pd.Series(out, dtype=float)
 
 
-def scorecard(path: pd.Series, y: pd.Series, usrec: pd.Series, h: int) -> dict:
-    """How the real-time path did: warnings before recessions, false alarms, calibration."""
+def scorecard(
+    path: pd.Series, y: pd.Series, usrec: pd.Series, h: int, last_known: pd.Period
+) -> dict:
+    """How the real-time path did: warnings before recessions, false alarms, calibration.
+
+    An alarm is judged only once its window (h + 6 months) has passed and NBER would have dated
+    a recession in it (`last_known`); newer alarms are reported as pending.
+    """
     starts = [p for p in recession_starts(usrec).loc[lambda s: s == 1].index if p > path.index[0]]
     warnings = []
     for s in starts:
@@ -126,11 +132,12 @@ def scorecard(path: pd.Series, y: pd.Series, usrec: pd.Series, h: int) -> dict:
             episodes[-1].append(T)
         else:
             episodes.append([T])
-    false_alarms = [
-        {"start": e[0], "end": e[-1], "peak": float(path[e].max())}
-        for e in episodes
-        if not any(0 <= (s - e[0]).n <= h + 6 for s in starts)
-    ]
+    false_alarms, pending = [], []
+    for e in episodes:
+        if any(0 <= (s - e[0]).n <= h + 6 for s in starts):
+            continue
+        item = {"start": e[0], "end": e[-1], "peak": float(path[e].max())}
+        (false_alarms if e[0] + h + 6 <= last_known else pending).append(item)
 
     known = y.reindex(path.index)
     alarm = (path >= ALARM) & known.notna()
@@ -140,4 +147,5 @@ def scorecard(path: pd.Series, y: pd.Series, usrec: pd.Series, h: int) -> dict:
         "alarm_hit_rate": None if alarm.sum() == 0 else float(known[alarm].mean()),
         "warnings": warnings,
         "false_alarms": false_alarms,
+        "pending_alarms": pending,
     }

@@ -119,6 +119,7 @@ class RecessionModel(BaseModel):
     alarm_hit_rate: float | None  # share of alarm months followed by a recession start
     warnings: list[RecessionWarning]
     false_alarms: list[RecessionFalseAlarm]
+    pending_alarms: list[RecessionFalseAlarm]  # too recent to judge
 
 
 class NyFedRecession(BaseModel):

@@ -6,7 +6,7 @@ import { colorFor, fmt, fmtDate } from "../lib/format";
 const PERIODS = [
   { label: "1 day", days: 1 },
   { label: "1 week", days: 5 },
-  { label: "1 month", days: 21 },
+  { label: "1 month", days: 21 }, // same as MONTH_TRADING_DAYS in backend routes.py
 ] as const;
 
 const RISK_UP = "#c92a2a";

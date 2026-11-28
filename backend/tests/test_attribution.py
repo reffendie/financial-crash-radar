@@ -45,3 +45,11 @@ def test_changes_endpoint(client):
         sizes = [abs(i["contribution"]) for i in body["indicators"]]
         assert sizes == sorted(sizes, reverse=True)
     assert client.get("/api/risk/changes", params={"days": 0}).status_code == 422
+
+
+def test_summary_and_changes_card_agree_on_one_month(client):
+    client.post("/api/refresh")
+    assert wait_for_pipeline(client)["last_run"]["status"] == "success"
+    latest = client.get("/api/risk/latest").json()
+    card = client.get("/api/risk/changes", params={"days": 21}).json()
+    assert latest["change_1m"] == card["change"]

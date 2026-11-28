@@ -5,7 +5,7 @@ from __future__ import annotations
 import contextlib
 import threading
 from collections.abc import Iterator
-from datetime import date, timedelta
+from datetime import date
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
@@ -36,6 +36,7 @@ from app.services.pipeline import PipelineBusyError, PipelineService
 from app.services.preview import PreviewService
 
 router = APIRouter(prefix="/api")
+MONTH_TRADING_DAYS = 21  # "1 month" everywhere (frontend ChangesCard uses the same)
 
 
 def get_session(request: Request) -> Iterator[Session]:
@@ -118,10 +119,13 @@ def risk_latest(session: SessionDep, settings: SettingsDep) -> RiskLatest:
     ).first()
     if latest is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "No risk data yet. Run the pipeline first.")
+    # 21 scored trading days back: the same "1 month" as the What changed card.
     month_ago = session.scalars(
         select(RiskScore)
-        .where(RiskScore.date <= latest.date - timedelta(days=30), RiskScore.score.is_not(None))
+        .where(RiskScore.score.is_not(None))
         .order_by(RiskScore.date.desc())
+        .offset(MONTH_TRADING_DAYS)
+        .limit(1)
     ).first()
     run = _last_success(session)
     indicators = [

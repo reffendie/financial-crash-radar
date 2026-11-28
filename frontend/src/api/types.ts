@@ -112,6 +112,7 @@ export interface RecessionModel {
   alarm_hit_rate: number | null;
   warnings: RecessionWarning[];
   false_alarms: RecessionFalseAlarm[];
+  pending_alarms: RecessionFalseAlarm[]; // too recent to judge
 }
 
 /** NY Fed model: P(in recession 12 months later). */

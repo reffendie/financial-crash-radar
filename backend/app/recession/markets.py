@@ -75,7 +75,9 @@ class Kalshi:
         for m in r.json().get("markets", []):
             bid, ask = _f(m.get("yes_bid_dollars")), _f(m.get("yes_ask_dollars"))
             last = _f(m.get("last_price_dollars"))
-            prob = (bid + ask) / 2 if bid and ask else last
+            # Midpoint of a real two-sided quote (a 0.00 bid counts); else the last trade.
+            quoted = bid is not None and ask is not None and ask > 0 and ask - bid <= 0.25
+            prob = (bid + ask) / 2 if quoted else last
             if prob is None:
                 continue
             out.append(
