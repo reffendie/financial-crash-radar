@@ -22,6 +22,7 @@ const SERIES = [
   { key: "cpi", label: "CPI", color: "#f59f00" },
   { key: "fed_funds_upper", label: "Fed funds (upper)", color: "#868e96" },
 ] as const;
+const CHARTED: ReadonlySet<string> = new Set(SERIES.map((s) => s.key));
 
 const fmtMonth = (iso: string) =>
   new Date(`${iso}T00:00:00`).toLocaleDateString(undefined, { month: "short", year: "numeric" });
@@ -183,6 +184,7 @@ const CHART_RANGES = [
 
 function InflationCard({ data }: { data: FedDashboard }) {
   const [rangeLabel, setRange] = useState<(typeof CHART_RANGES)[number]["label"]>("5Y");
+  const [selected, setSelected] = useState("core_pce");
   const years = CHART_RANGES.find((r) => r.label === rangeLabel)?.years ?? null;
   const history = useMemo(() => {
     if (years == null) return data.history;
@@ -199,6 +201,7 @@ function InflationCard({ data }: { data: FedDashboard }) {
           <h3>Inflation</h3>
           <span className="muted small">
             12-month change. The Fed targets 2% on PCE; core (ex food and energy) is the best guide to the trend.
+            Click a measure to highlight it on the chart.
           </span>
         </div>
         <div className="segmented" role="tablist">
@@ -212,8 +215,8 @@ function InflationCard({ data }: { data: FedDashboard }) {
       <div className="fed-tiles">
         {data.inflation.map((m) => {
           const diff = m.yoy != null && m.yoy_prev != null ? m.yoy - m.yoy_prev : null;
-          return (
-            <div key={m.key} className={m.key === "core_pce" ? "fed-tile primary-tile" : "fed-tile"}>
+          const body = (
+            <>
               <div className="small muted">{m.label}</div>
               <div className="fed-tile-value">{pct(m.yoy)}</div>
               <div className="small">
@@ -225,7 +228,26 @@ function InflationCard({ data }: { data: FedDashboard }) {
               </div>
               {m.annualised_3m != null && <div className="small muted">3-mo annualised {pct(m.annualised_3m)}</div>}
               <div className="small muted">{fmtMonth(m.period)}</div>
-            </div>
+            </>
+          );
+          // Only measures drawn on the chart can be highlighted (the trimmed mean is a tile only).
+          if (!CHARTED.has(m.key)) {
+            return (
+              <div key={m.key} className="fed-tile">
+                {body}
+              </div>
+            );
+          }
+          return (
+            <button
+              key={m.key}
+              type="button"
+              className={m.key === selected ? "fed-tile fed-tile-button primary-tile" : "fed-tile fed-tile-button"}
+              aria-pressed={m.key === selected}
+              onClick={() => setSelected(m.key)}
+            >
+              {body}
+            </button>
           );
         })}
       </div>
@@ -246,7 +268,8 @@ function InflationCard({ data }: { data: FedDashboard }) {
               dataKey={s.key}
               stroke={s.color}
               dot={false}
-              strokeWidth={s.key === "core_pce" ? 2.5 : 1.5}
+              strokeWidth={s.key === selected ? 2.75 : 1.5}
+              strokeOpacity={s.key === selected ? 1 : 0.45}
               strokeDasharray={s.key === "fed_funds_upper" ? "5 3" : undefined}
               type={s.key === "fed_funds_upper" ? "stepAfter" : "monotone"}
               connectNulls

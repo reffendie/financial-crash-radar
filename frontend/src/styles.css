@@ -193,6 +193,8 @@ a { color: var(--navy); }
 .fed-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.75rem; margin: 0.75rem 0 1rem; }
 .fed-tile { background: #f8f9fb; border-radius: 8px; padding: 0.6rem 0.75rem; display: flex; flex-direction: column; gap: 0.1rem; }
 .fed-tile.primary-tile { outline: 2px solid var(--navy); }
+.fed-tile-button { border: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.fed-tile-button:hover { background: #eef1f6; }
 .fed-tile-value { font-size: 1.35rem; font-weight: 700; }
 .fed-two { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
 .fed-two .card { margin: 0; }
