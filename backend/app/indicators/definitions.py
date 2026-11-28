@@ -217,7 +217,7 @@ INDICATORS: tuple[Indicator, ...] = (
         "Inversion, and especially re-steepening after inversion, has preceded most US recessions. "
         "The memory of an inversion is dropped once the recession that followed is over.",
         _yield_curve,
-        ("t10y3m",),
+        ("t10y3m", "sahm"),  # sahm: drops the inversion memory after a recession
     ),
     Indicator(
         "sahm",

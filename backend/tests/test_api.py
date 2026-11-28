@@ -1,12 +1,14 @@
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 
 from fastapi.testclient import TestClient
 
 from app.api.routes import downsample_min_max
 from app.config import Settings
+from app.data.demo import DemoDataSource
 from app.data.sources import DataSourceError
+from app.db import PipelineRun, make_engine, make_session_factory
 from app.main import create_app
 from tests.conftest import wait_for_pipeline
 
@@ -74,3 +76,23 @@ def test_downsampling_keeps_short_spikes():
     assert len(out) <= 1001
     assert rows[4321] in out
     assert out[-1] is rows[-1]
+
+
+def test_restart_marks_an_interrupted_run_as_failed(settings):
+    sessions = make_session_factory(make_engine(settings.database_url))
+    with sessions() as s:
+        s.add(
+            PipelineRun(
+                started_at=datetime(2026, 11, 27, 23),
+                status="running",
+                trigger="manual",
+                data_source="demo",
+            )
+        )
+        s.commit()
+    app = create_app(settings, source_factory=lambda s: DemoDataSource(end=date(2026, 6, 30)))
+    with TestClient(app) as c:
+        st = c.get("/api/status").json()
+    assert not st["running"]
+    assert st["last_run"]["status"] == "failed"
+    assert st["last_run"]["error"] == "Interrupted by server restart"

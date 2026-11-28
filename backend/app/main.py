@@ -6,6 +6,7 @@ import logging
 import threading
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -14,7 +15,7 @@ from sqlalchemy import func, select
 from app.api.routes import router
 from app.config import Settings, get_settings
 from app.data.sources import FredClient
-from app.db import RiskScore, make_engine, make_session_factory
+from app.db import PipelineRun, RiskScore, make_engine, make_session_factory
 from app.fed.service import FedService, FuturesSource, YahooFedFunds
 from app.services.pipeline import PipelineService, make_data_source
 from app.services.preview import PreviewService, QuoteSource, YahooQuoteSource, raw_cache_path
@@ -50,6 +51,16 @@ def create_app(
         )
         app.state.fed = fed_service or _make_fed_service(settings)
         app.state.scheduler = None
+
+        # A run left "running" by a killed process (OOM, pod replaced) can never finish.
+        with session_factory() as s:
+            stale = s.scalars(select(PipelineRun).where(PipelineRun.status == "running")).all()
+            for run in stale:
+                run.status, run.error = "failed", "Interrupted by server restart"
+                run.finished_at = datetime.now(UTC).replace(tzinfo=None)
+            s.commit()
+            if stale:
+                log.warning("Marked %d interrupted pipeline run(s) as failed", len(stale))
 
         if settings.scheduler_enabled:
             scheduler = build_scheduler(settings, pipeline)

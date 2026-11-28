@@ -7,11 +7,13 @@ const REFRESH_MS = 5 * 60 * 1000;
 /**
  * Futures preview, fetched apart from the main dashboard data so a quote outage never
  * blanks the page. Reloads every 5 minutes and whenever `reloadKey` changes (new run).
+ * Pass `enabled = false` to stop polling (e.g. while another page is shown).
  */
-export function usePreview(reloadKey: string | undefined): RiskPreview | null {
+export function usePreview(reloadKey: string | undefined, enabled = true): RiskPreview | null {
   const [preview, setPreview] = useState<RiskPreview | null>(null);
 
   useEffect(() => {
+    if (!enabled) return;
     let cancelled = false;
     const load = () =>
       api
@@ -24,7 +26,7 @@ export function usePreview(reloadKey: string | undefined): RiskPreview | null {
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [reloadKey]);
+  }, [reloadKey, enabled]);
 
   return preview;
 }

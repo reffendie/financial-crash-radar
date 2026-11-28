@@ -286,7 +286,15 @@ function TaylorCard({ data }: { data: FedDashboard }) {
   const p = data.policy;
   if (!t) return null;
   const mid = p?.target_low != null && p?.target_high != null ? (p.target_low + p.target_high) / 2 : null;
-  const gapLow = mid != null && t.low != null ? t.low - mid : null;
+  // The benchmark is a range (r* between two values), so compare with its nearer edge.
+  const comparison =
+    mid == null || t.low == null || t.high == null
+      ? null
+      : mid < t.low
+        ? `looser than the benchmark by at least ${fmt(t.low - mid, 2)} points`
+        : mid > t.high
+          ? `tighter than the benchmark by at least ${fmt(mid - t.high, 2)} points`
+          : "within the benchmark range";
   return (
     <section className="card">
       <h3>Policy benchmark (Taylor rule)</h3>
@@ -297,13 +305,7 @@ function TaylorCard({ data }: { data: FedDashboard }) {
       <div className="fed-big">{range(t.low, t.high)}</div>
       <div className="small">
         vs. actual {range(p?.target_low, p?.target_high)}
-        {gapLow != null && (
-          <>
-            {" "}
-            — the rule says policy is {gapLow > 0 ? "looser" : "tighter"} than the benchmark by at least{" "}
-            {fmt(Math.abs(gapLow), 2)} points.
-          </>
-        )}
+        {comparison && <> — by this rule, policy is {comparison}.</>}
       </div>
       <dl className="fed-list">
         <div>

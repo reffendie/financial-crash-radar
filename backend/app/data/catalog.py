@@ -46,7 +46,9 @@ SERIES: tuple[SeriesSpec, ...] = (
     SeriesSpec(
         "nfci", "fred", "NFCI", "Chicago Fed National Financial Conditions Index", 5, alfred=True
     ),
-    SeriesSpec("sahm", "fred", "SAHMREALTIME", "Real-time Sahm rule recession indicator", 37),
+    # Dated the 1st of the month; out with the jobs report, as late as ~day 40 (e.g. Dec 2025 data
+    # on Jan 9, 2026). 41 days never lands before the release (barring shutdown delays).
+    SeriesSpec("sahm", "fred", "SAHMREALTIME", "Real-time Sahm rule recession indicator", 41),
     SeriesSpec(
         "equity_mv_per_spx",
         "fred",

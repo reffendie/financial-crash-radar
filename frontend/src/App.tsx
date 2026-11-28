@@ -14,7 +14,7 @@ export default function App() {
   const { status, latest, backtest, loading, error, noData, refreshing, triggerRefresh } = useDashboardData();
   const lastRun = status?.last_run;
   const route = useHashRoute();
-  const preview = usePreview(latest ? `${latest.date}:${lastRun?.id ?? ""}` : undefined);
+  const preview = usePreview(latest ? `${latest.date}:${lastRun?.id ?? ""}` : undefined, route.page !== "fed");
 
   return (
     <div className="app">
