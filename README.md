@@ -136,6 +136,15 @@ revisions are picked up (except for the ALFRED series, which deliberately keep t
 first-release values), and is recorded in the `pipeline_runs` table. You can also click
 **Refresh now** in the dashboard or call `POST /api/refresh`.
 
+## What changed
+
+The dashboard's **What changed** card explains a move in the score over 1 day, 1 week or 1
+month. Because the composite is a weighted mean over the indicators with data, the change
+splits exactly into per-indicator contributions:
+`w_i × score_i,now ÷ W_now − w_i × score_i,then ÷ W_then` (W = total weight with data). They add
+up to the total change, up to rounding of the stored sub-scores. It reads stored history only
+(`backend/app/engine/attribution.py`, `GET /api/risk/changes`).
+
 ## Futures preview
 
 Between runs, the dashboard shows a **futures preview**: the score if the market closed at
@@ -188,6 +197,7 @@ mode). FRED data is memoised for 6 hours and futures for 10 minutes; nothing is 
 | GET | `/api/status` | Running flag, last run, next scheduled run |
 | GET | `/api/risk/latest` | Latest composite, band, group scores, all indicator readings |
 | GET | `/api/risk/history?start=&end=&max_points=` | Daily score + S&P 500 (downsampled) |
+| GET | `/api/risk/changes?days=1` | Score change vs. N trading days earlier, split into each indicator's contribution |
 | GET | `/api/risk/preview` | Futures preview: score if the market closed at current futures/VIX levels (not stored) |
 | GET | `/api/fed` | Inflation measures, expectations, Taylor rule, market-implied FOMC odds and rate path |
 | GET | `/api/backtest` | Threshold stats and bear-market episodes |

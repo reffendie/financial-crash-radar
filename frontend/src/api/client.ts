@@ -1,4 +1,4 @@
-import type { Backtest, FedDashboard, HistoryPoint, RiskLatest, RiskPreview, Status } from "./types";
+import type { Backtest, FedDashboard, HistoryPoint, RiskChanges, RiskLatest, RiskPreview, Status } from "./types";
 
 const BASE = import.meta.env.VITE_API_BASE ?? "/api";
 
@@ -29,6 +29,7 @@ export const api = {
   status: () => request<Status>("/status"),
   latest: () => request<RiskLatest>("/risk/latest"),
   preview: () => request<RiskPreview>("/risk/preview"),
+  changes: (days: number) => request<RiskChanges>(`/risk/changes?days=${days}`),
   fed: () => request<FedDashboard>("/fed"),
   history: (start?: string, maxPoints = 1500) => {
     const params = new URLSearchParams({ max_points: String(maxPoints) });

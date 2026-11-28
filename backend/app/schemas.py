@@ -66,6 +66,35 @@ class RiskPreview(BaseModel):
     indicators: list[PreviewIndicator]
 
 
+class IndicatorChange(BaseModel):
+    key: str
+    name: str
+    group: str
+    unit: str
+    value_then: float | None
+    value_now: float | None
+    score_then: float | None
+    score_now: float | None
+    contribution: float  # points this indicator added to (+) or removed from (-) the score
+
+
+class RiskChanges(BaseModel):
+    """What moved the composite score between two stored trading days."""
+
+    date_then: date
+    date_now: date
+    score_then: float | None
+    score_now: float | None
+    change: float | None
+    trigger_then: float | None
+    trigger_now: float | None
+    fragility_then: float | None
+    fragility_now: float | None
+    spx_then: float | None
+    spx_now: float | None
+    indicators: list[IndicatorChange]  # sorted by size of contribution, largest first
+
+
 class HistoryPoint(BaseModel):
     date: date
     score: float | None

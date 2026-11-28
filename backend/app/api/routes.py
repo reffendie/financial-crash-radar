@@ -14,14 +14,17 @@ from sqlalchemy.orm import Session
 
 from app.config import Settings
 from app.db import PipelineRun, RiskScore
+from app.engine.attribution import contributions
 from app.fed.service import FedService
 from app.indicators import INDICATORS
 from app.schemas import (
     FedDashboard,
     HistoryPoint,
+    IndicatorChange,
     IndicatorReading,
     PreviewIndicator,
     PreviewInput,
+    RiskChanges,
     RiskLatest,
     RiskPreview,
     RunStatus,
@@ -139,6 +142,61 @@ def risk_latest(session: SessionDep, settings: SettingsDep) -> RiskLatest:
         alert_threshold=settings.alert_threshold,
         data_source=run.data_source if run else settings.data_source,
         indicators=indicators,
+    )
+
+
+@router.get("/risk/changes", response_model=RiskChanges)
+def risk_changes(
+    session: SessionDep,
+    days: Annotated[int, Query(ge=1, le=252, description="Trading days back")] = 1,
+) -> RiskChanges:
+    """How much each indicator moved the composite since `days` trading days before the latest."""
+    rows = session.scalars(
+        select(RiskScore)
+        .where(RiskScore.score.is_not(None))
+        .order_by(RiskScore.date.desc())
+        .limit(days + 1)
+    ).all()
+    if len(rows) < 2:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Not enough scored days to compare.")
+    now, then = rows[0], rows[-1]
+
+    def sub(row: RiskScore, key: str, field: str) -> float | None:
+        return row.components.get(key, {}).get(field)
+
+    contrib = contributions(
+        {i.key: sub(then, i.key, "score") for i in INDICATORS},
+        {i.key: sub(now, i.key, "score") for i in INDICATORS},
+        INDICATORS,
+    )
+    changes = [
+        IndicatorChange(
+            key=i.key,
+            name=i.name,
+            group=i.group,
+            unit=i.unit,
+            value_then=sub(then, i.key, "value"),
+            value_now=sub(now, i.key, "value"),
+            score_then=sub(then, i.key, "score"),
+            score_now=sub(now, i.key, "score"),
+            contribution=round(contrib[i.key], 2),
+        )
+        for i in INDICATORS
+    ]
+    changes.sort(key=lambda c: abs(c.contribution), reverse=True)
+    return RiskChanges(
+        date_then=then.date,
+        date_now=now.date,
+        score_then=then.score,
+        score_now=now.score,
+        change=round(now.score - then.score, 1),
+        trigger_then=then.trigger_score,
+        trigger_now=now.trigger_score,
+        fragility_then=then.fragility_score,
+        fragility_now=now.fragility_score,
+        spx_then=then.spx,
+        spx_now=now.spx,
+        indicators=changes,
     )
 
 

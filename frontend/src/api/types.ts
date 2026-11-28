@@ -61,6 +61,34 @@ export interface RiskPreview {
   indicators: PreviewIndicator[];
 }
 
+export interface IndicatorChange {
+  key: string;
+  name: string;
+  group: Group;
+  unit: string;
+  value_then: number | null;
+  value_now: number | null;
+  score_then: number | null;
+  score_now: number | null;
+  contribution: number; // points added to (+) or removed from (-) the score
+}
+
+/** What moved the composite score between two stored trading days. */
+export interface RiskChanges {
+  date_then: string;
+  date_now: string;
+  score_then: number | null;
+  score_now: number | null;
+  change: number | null;
+  trigger_then: number | null;
+  trigger_now: number | null;
+  fragility_then: number | null;
+  fragility_now: number | null;
+  spx_then: number | null;
+  spx_now: number | null;
+  indicators: IndicatorChange[];
+}
+
 export interface HistoryPoint {
   date: string;
   score: number | null;

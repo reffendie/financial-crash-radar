@@ -1,4 +1,5 @@
 import { BacktestPanel } from "./components/BacktestPanel";
+import { ChangesCard } from "./components/ChangesCard";
 import { FedPage } from "./components/FedPage";
 import { Header } from "./components/Header";
 import { HistoryChart } from "./components/HistoryChart";
@@ -52,6 +53,7 @@ export default function App() {
         {latest && (
           <>
             <ScoreSummary latest={latest} preview={preview} />
+            <ChangesCard asOf={`${latest.date}:${lastRun?.id ?? ""}`} />
             <HistoryChart asOf={latest.date} alertThreshold={latest.alert_threshold} />
             <IndicatorGrid indicators={latest.indicators} />
           </>
