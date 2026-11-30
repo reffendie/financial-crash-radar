@@ -11,3 +11,7 @@ frontend/dist/
 
 # Local review notes (e.g. AI code reviews); not part of the repo
 review/
+
+# Local AI-assistant instructions; not part of the repo
+CLAUDE.md
+GEMINI.md

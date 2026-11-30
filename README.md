@@ -302,3 +302,16 @@ Constraints:
 * More signals: put/call ratio, margin debt (FINRA), high-yield OAS, % of S&P stocks above
   their 200-day average
 * Postgres instead of SQLite for multi-user deployment (only `DATABASE_URL` changes)
+
+## Disclaimer
+
+This project is for information and education only. It is not investment, financial, tax or
+legal advice, and nothing it shows is a recommendation to buy or sell anything. The scores,
+backtests, recession odds and futures preview can be wrong, late or based on incomplete data.
+Market data comes from third-party providers (FRED/ALFRED, Yahoo Finance, Kalshi, Polymarket)
+under their own terms of use; check those terms before relying on or redistributing the data.
+Use it at your own risk.
+
+## License
+
+[MIT](LICENSE)
