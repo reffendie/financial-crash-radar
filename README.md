@@ -299,13 +299,6 @@ Constraints:
 
 * Email/Slack alerts when the score crosses the threshold (the pipeline already knows the
   previous and new values)
-* A non-scored watchlist of stress gauges, such as FINRA margin debt. Margin debt growth ran
-  hot before the 2000, 2007 and 2022 peaks, but adding it to the score in a backtest cost
-  early warnings, so it would be shown for context only
-* Other signals considered and set aside: high-yield OAS (FRED only has it from 2023), % of
-  S&P stocks above their 200-day average (needs paid, survivorship-free index membership
-  data; the equal-weight vs cap-weight breadth card covers similar ground) and the put/call
-  ratio (patchy free history, and it tends to spike near bottoms rather than before peaks)
 * Postgres instead of SQLite for multi-user deployment (only `DATABASE_URL` changes)
 
 ## Disclaimer
