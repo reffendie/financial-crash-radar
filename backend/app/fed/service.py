@@ -17,6 +17,8 @@ import pandas as pd
 
 from app.fed.calendar import DECISION_DATES, SEP_DATES
 from app.fed.fedwatch import MeetingImplied, implied_path, month_key, next_meeting_outcomes
+from app.fed.tariffs import SERIES_IDS as TARIFF_SERIES
+from app.fed.tariffs import build_tariffs
 
 logger = logging.getLogger(__name__)
 
@@ -233,7 +235,16 @@ def build_dashboard(fred: FredSnapshot, futures: FuturesSnapshot, today: date) -
         "next_meeting": next_meeting,
         "meetings": meetings,
         "history": history,
+        "tariffs": _tariffs(s, core_now),
     }
+
+
+def _tariffs(series: dict[str, pd.Series], core_now: float | None) -> dict | None:
+    try:
+        return build_tariffs(series, core_now)
+    except Exception:  # a bad tariff series hides the card, not the page
+        logger.exception("Fed dashboard: could not build the tariff card")
+        return None
 
 
 def _meeting(m: MeetingImplied) -> dict:
@@ -276,6 +287,11 @@ class FedService:
         ids = [sid for sid, _ in PRICE_INDEXES.values()] + [TRIMMED_MEAN[0]]
         ids += [sid for sid, _ in EXPECTATIONS.values()] + list(OTHER.values())
         series = {sid: self._fred.observations(sid, HISTORY_START) for sid in ids}
+        for sid in TARIFF_SERIES:  # optional: a failure here only hides the tariff card
+            try:
+                series[sid] = self._fred.observations(sid, HISTORY_START)
+            except Exception as exc:
+                logger.warning("Fed dashboard: tariff series %s failed: %s", sid, exc)
         self._fred_snap = FredSnapshot(now, series)
         return self._fred_snap
 

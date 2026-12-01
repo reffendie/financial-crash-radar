@@ -10,7 +10,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import type { FedDashboard, MeetingOutcome, NextMeeting } from "../api/types";
+import type { FedDashboard, MeetingOutcome, NextMeeting, TariffImpact } from "../api/types";
 import { useFed } from "../hooks/useFed";
 import { fmt, fmtDate, fmtDateTime } from "../lib/format";
 
@@ -52,6 +52,7 @@ export function FedPage() {
       <NextMeetingCard data={data} />
       <RatePathCard data={data} />
       <InflationCard data={data} />
+      {data.tariffs && <TariffCard t={data.tariffs} />}
       <div className="fed-two">
         <ExpectationsCard data={data} />
         <TaylorCard data={data} />
@@ -59,7 +60,8 @@ export function FedPage() {
       <p className="small muted">
         Meeting odds and the rate path are what fed funds futures price in (the CME FedWatch method), not a forecast.
         Markets often reprice after data releases and Fed speeches. Inflation data: BEA, BLS, Dallas Fed, University of
-        Michigan, via FRED. Not investment advice.
+        Michigan, via FRED. Tariff data: BEA customs duties and Census/BEA goods imports, via FRED. Not investment
+        advice.
       </p>
     </>
   );
@@ -352,6 +354,111 @@ function TaylorCard({ data }: { data: FedDashboard }) {
         Rate = r* + inflation + 0.5 × (inflation − 2) + 0.5 × output gap, with the output gap ≈ −2 × (unemployment −
         natural rate).
       </p>
+    </section>
+  );
+}
+
+const fmtQuarter = (iso: string) => {
+  const d = new Date(`${iso}T00:00:00`);
+  return `Q${Math.floor(d.getMonth() / 3) + 1} ${d.getFullYear()}`;
+};
+const estRange = (lo: number, hi: number) => (lo === hi ? fmt(lo, 1) : `${fmt(lo, 1)}–${fmt(hi, 1)}`);
+
+function TariffCard({ t }: { t: TariffImpact }) {
+  const diff = t.effective_rate - t.previous_rate;
+  const ex = t.core_pce_ex_tariffs;
+  return (
+    <section className="card">
+      <div className="section-head">
+        <div>
+          <h3>Tariff impact</h3>
+          <span className="muted small">
+            Effective tariff rate = customs duties collected ÷ goods imports. It runs below the headline tariff rates
+            because of exemptions and buyers shifting to lower-tariff goods and countries.
+          </span>
+        </div>
+      </div>
+      <div className="fed-tiles">
+        <div className="fed-tile">
+          <div className="small muted">Effective tariff rate</div>
+          <div className="fed-tile-value">{pct(t.effective_rate, 1)}</div>
+          <div className="small">
+            <span className={diff > 0 ? "hike" : diff < 0 ? "cut" : ""}>
+              {diff > 0 ? "▲" : diff < 0 ? "▼" : "•"} {fmt(Math.abs(diff), 1)} vs prior quarter
+            </span>
+          </div>
+          <div className="small muted">{fmtQuarter(t.quarter)}</div>
+        </div>
+        <div className="fed-tile">
+          <div className="small muted">Before the 2025 increases</div>
+          <div className="fed-tile-value">{pct(t.baseline_rate, 1)}</div>
+          <div className="small muted">{t.baseline_year} average</div>
+        </div>
+        <div className="fed-tile">
+          <div className="small muted">Peak</div>
+          <div className="fed-tile-value">{pct(t.peak_rate, 1)}</div>
+          <div className="small muted">{fmtQuarter(t.peak_quarter)}</div>
+        </div>
+        {ex && (
+          <div className="fed-tile">
+            <div className="small muted">Core PCE without tariffs (rough)</div>
+            <div className="fed-tile-value">
+              {fmt(ex.low, 1)}–{fmt(ex.high, 1)}%
+            </div>
+            <div className="small muted">
+              vs {pct(ex.core_pce_yoy)} actual, using the {ex.estimate_source} estimate for {ex.estimate_period}
+            </div>
+          </div>
+        )}
+      </div>
+      <ResponsiveContainer width="100%" height={220}>
+        <ComposedChart data={t.history} margin={{ top: 10, right: 16, bottom: 0, left: 0 }}>
+          <CartesianGrid stroke="#eef1f5" vertical={false} />
+          <XAxis dataKey="date" tickFormatter={(d: string) => d.slice(0, 4)} tick={{ fontSize: 11 }} minTickGap={40} />
+          <YAxis tickFormatter={(v: number) => `${v}%`} tick={{ fontSize: 11 }} width={44} />
+          <Tooltip
+            labelFormatter={(d) => fmtQuarter(String(d))}
+            formatter={(v: number) => [`${v.toFixed(2)}%`, "Effective tariff rate"]}
+          />
+          <ReferenceLine
+            y={t.baseline_rate}
+            stroke="#868e96"
+            strokeDasharray="4 4"
+            label={{ value: `${t.baseline_year} avg`, fontSize: 11, fill: "#868e96", position: "insideTopLeft" }}
+          />
+          <Line type="stepAfter" dataKey="rate" stroke="#e8590c" strokeWidth={2} dot={false} isAnimationActive={false} />
+        </ComposedChart>
+      </ResponsiveContainer>
+      <h4>How much it adds to inflation: Fed research</h4>
+      <p className="small muted">
+        Estimates differ by method and by the month they cover, so all of them are shown. Most of a tariff's effect
+        reaches prices within 7–12 months, then fades from the 12-month rate once prices stop rising.
+      </p>
+      <table>
+        <thead>
+          <tr>
+            <th>Source</th>
+            <th>Refers to</th>
+            <th>Tariffs added</th>
+            <th>Measure</th>
+          </tr>
+        </thead>
+        <tbody>
+          {t.estimates.map((e) => (
+            <tr key={e.url}>
+              <td>
+                <a href={e.url} target="_blank" rel="noreferrer">
+                  {e.source}
+                </a>{" "}
+                <span className="small muted">({fmtMonth(e.published)})</span>
+              </td>
+              <td>{e.period}</td>
+              <td>{estRange(e.low, e.high)}</td>
+              <td className="small">{e.measure}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </section>
   );
 }

@@ -283,6 +283,44 @@ class FedHistoryPoint(BaseModel):
     fed_funds_upper: float | None = None
 
 
+class TariffPoint(BaseModel):
+    date: date  # quarter start
+    rate: float  # effective tariff rate, %
+
+
+class TariffEstimate(BaseModel):
+    """A published estimate of tariffs' effect on inflation, quoted as-is."""
+
+    source: str
+    published: date
+    period: str  # what the estimate refers to
+    low: float
+    high: float
+    measure: str
+    url: str
+
+
+class CorePceExTariffs(BaseModel):
+    low: float
+    high: float
+    core_pce_yoy: float
+    estimate_source: str
+    estimate_period: str
+
+
+class TariffImpact(BaseModel):
+    effective_rate: float  # customs duties / goods imports, latest quarter, %
+    quarter: date
+    previous_rate: float
+    baseline_rate: float  # average over baseline_year
+    baseline_year: int
+    peak_rate: float
+    peak_quarter: date
+    history: list[TariffPoint]
+    estimates: list[TariffEstimate]
+    core_pce_ex_tariffs: CorePceExTariffs | None = None
+
+
 class FedDashboard(BaseModel):
     """Inflation measures and the market-implied FOMC path. Market pricing, not a forecast."""
 
@@ -299,3 +337,4 @@ class FedDashboard(BaseModel):
     next_meeting: NextMeeting | None = None
     meetings: list[MeetingPath] = []
     history: list[FedHistoryPoint] = []
+    tariffs: TariffImpact | None = None

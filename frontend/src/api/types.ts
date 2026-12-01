@@ -305,6 +305,44 @@ export interface FedHistoryPoint {
   fed_funds_upper: number | null;
 }
 
+export interface TariffPoint {
+  date: string;
+  rate: number;
+}
+
+/** A published estimate of tariffs' effect on inflation, quoted as-is. */
+export interface TariffEstimate {
+  source: string;
+  published: string;
+  period: string;
+  low: number;
+  high: number;
+  measure: string;
+  url: string;
+}
+
+export interface CorePceExTariffs {
+  low: number;
+  high: number;
+  core_pce_yoy: number;
+  estimate_source: string;
+  estimate_period: string;
+}
+
+/** Effective tariff rate (customs duties / goods imports) and research estimates of its inflation effect. */
+export interface TariffImpact {
+  effective_rate: number;
+  quarter: string;
+  previous_rate: number;
+  baseline_rate: number;
+  baseline_year: number;
+  peak_rate: number;
+  peak_quarter: string;
+  history: TariffPoint[];
+  estimates: TariffEstimate[];
+  core_pce_ex_tariffs: CorePceExTariffs | null;
+}
+
 /** Inflation measures and the market-implied FOMC path. Market pricing, not a forecast. */
 export interface FedDashboard {
   available: boolean;
@@ -320,4 +358,5 @@ export interface FedDashboard {
   next_meeting: NextMeeting | null;
   meetings: MeetingPath[];
   history: FedHistoryPoint[];
+  tariffs: TariffImpact | null;
 }

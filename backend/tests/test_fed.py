@@ -189,3 +189,55 @@ def test_unavailable_without_fred():
 def test_api_reports_unavailable_in_demo(client):
     body = client.get("/api/fed").json()
     assert body["available"] is False and "live" in body["reason"]
+
+
+# --- tariff impact card -------------------------------------------------------------------
+
+
+def _tariff_series():
+    from app.fed.tariffs import DUTIES, IMPORTS
+
+    quarters = pd.date_range("2023-01-01", "2026-07-01", freq="QS")
+    # 2.5% on $3,200bn a year through 2024, then 10%, then 7% in the latest quarter.
+    rates = [2.5] * 8 + [2.5, 8.0, 10.0, 11.0, 9.5, 8.0, 7.0]
+    duties = pd.Series([r * 32 for r in rates], index=quarters)  # $bn SAAR
+    imports = pd.Series(
+        3_200_000 / 12, index=pd.date_range("2023-01-01", "2026-10-01", freq="MS")
+    )  # $mn a month; Oct 2026 is a partial quarter with no duties yet
+    return {DUTIES: duties, IMPORTS: imports}
+
+
+def test_effective_tariff_rate_drops_partial_quarters():
+    from app.fed.tariffs import DUTIES, IMPORTS, effective_tariff_rate
+
+    s = _tariff_series()
+    rate = effective_tariff_rate(s[DUTIES], s[IMPORTS].iloc[:-2])  # Sep 2026 missing too
+    assert rate.index[-1] == pd.Timestamp("2026-04-01")
+    assert rate.iloc[0] == pytest.approx(2.5)
+
+
+def test_build_tariffs():
+    from app.fed.tariffs import build_tariffs
+
+    t = build_tariffs(_tariff_series(), core_pce_yoy=3.26)
+    assert t["effective_rate"] == pytest.approx(7.0) and t["quarter"] == date(2026, 7, 1)
+    assert t["previous_rate"] == pytest.approx(8.0)
+    assert t["baseline_rate"] == pytest.approx(2.5) and t["baseline_year"] == 2024
+    assert t["peak_rate"] == pytest.approx(11.0) and t["peak_quarter"] == date(2025, 10, 1)
+    ex = t["core_pce_ex_tariffs"]  # newest estimate: 0.2-0.4 pp
+    assert (ex["low"], ex["high"]) == (2.86, 3.06)
+    assert t["estimates"][0]["published"] >= t["estimates"][-1]["published"]
+
+
+def test_build_tariffs_without_data():
+    from app.fed.tariffs import build_tariffs
+
+    assert build_tariffs({}, 3.0) is None
+
+
+def test_tariff_card_in_dashboard_and_optional():
+    fred = FakeFred()
+    assert FedService(fred, FakeFutures()).get(NOW)["tariffs"] is None  # series missing
+    fred.data.update(_tariff_series())
+    d = FedService(fred, FakeFutures()).get(NOW)
+    assert d["available"] and d["tariffs"]["effective_rate"] == pytest.approx(7.0)
