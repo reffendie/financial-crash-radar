@@ -4,7 +4,7 @@ metadata:
   name: crash-radar-web
   labels: {app: crash-radar, component: web}
 spec:
-  replicas: 2
+  replicas: 1
   selector:
     matchLabels: {app: crash-radar, component: web}
   template:
