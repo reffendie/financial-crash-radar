@@ -256,7 +256,8 @@ cd frontend && npm run typecheck && npm run build
 
 ## Kubernetes
 
-Manifests are in `k8s/` (plain YAML plus a `kustomization.yaml`). Two images:
+Manifests are in `k8s/base/` (plain YAML plus a `kustomization.yaml`), with a local-cluster
+overlay in `k8s/overlays/local/`. Two images:
 
 * `crash-radar-api` (`backend/Dockerfile`): the FastAPI app with the daily scheduler.
 * `crash-radar-web` (`frontend/Dockerfile`): the built dashboard served by unprivileged
@@ -267,7 +268,7 @@ Manifests are in `k8s/` (plain YAML plus a `kustomization.yaml`). Two images:
 # 1. Build and push the images (replace REGISTRY)
 docker build -t REGISTRY/crash-radar-api:v1 backend && docker push REGISTRY/crash-radar-api:v1
 docker build -t REGISTRY/crash-radar-web:v1 frontend && docker push REGISTRY/crash-radar-web:v1
-cd k8s && kustomize edit set image \
+cd k8s/base && kustomize edit set image \
   crash-radar-api=REGISTRY/crash-radar-api:v1 crash-radar-web=REGISTRY/crash-radar-web:v1
 
 # 2. Namespace + FRED key Secret (from your shell, never from a committed file)
@@ -279,6 +280,21 @@ kubectl -n crash-radar create secret generic crash-radar-secrets \
 kubectl apply -k .
 kubectl -n crash-radar port-forward svc/crash-radar-web 8080:80   # or use the Ingress
 ```
+
+For a cluster on your own machine (OrbStack, Docker Desktop, kind), the local overlay uses
+images built locally with a `:dev` tag (no registry) and leaves out the Ingress:
+
+```bash
+docker build -t crash-radar-api:dev backend
+docker build -t crash-radar-web:dev frontend
+kubectl create namespace crash-radar
+kubectl -n crash-radar create secret generic crash-radar-secrets \
+  --from-literal=FRED_API_KEY="$FRED_API_KEY"
+kubectl apply -k k8s/overlays/local
+kubectl -n crash-radar port-forward svc/crash-radar-web 8080:80
+```
+
+kind needs the images loaded into the cluster first (`kind load docker-image crash-radar-api:dev crash-radar-web:dev`).
 
 Constraints:
 

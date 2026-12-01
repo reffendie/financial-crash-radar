@@ -1,0 +1,20 @@
+# Local cluster overlay (OrbStack, Docker Desktop, kind...): kubectl apply -k k8s/overlays/local
+# - Uses images built on this machine with the :dev tag, so nothing is pulled from a registry:
+#     docker build -t crash-radar-api:dev backend
+#     docker build -t crash-radar-web:dev frontend
+# - Drops the Ingress (local clusters usually have no ingress controller); reach the
+#   dashboard with: kubectl -n crash-radar port-forward svc/crash-radar-web 8080:80
+# - The FRED key Secret is not created here; see k8s/base/secret.example.yaml.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+images:
+  - {name: crash-radar-api, newName: crash-radar-api, newTag: dev}
+  - {name: crash-radar-web, newName: crash-radar-web, newTag: dev}
+patches:
+  - patch: |-
+      $patch: delete
+      apiVersion: networking.k8s.io/v1
+      kind: Ingress
+      metadata: {name: crash-radar}
