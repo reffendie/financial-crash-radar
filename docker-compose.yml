@@ -4,7 +4,8 @@ services:
     env_file: ./backend/.env
     environment:
       DATABASE_URL: sqlite:////data/crash_radar.db
-    ports: ["8000:8000"]
+    # Loopback only: the API has no auth and POST /api/refresh is open, so keep it off the LAN.
+    ports: ["127.0.0.1:8000:8000"]
     volumes: ["crash-radar-data:/data"]
     restart: unless-stopped
 volumes:
