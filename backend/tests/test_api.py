@@ -37,6 +37,15 @@ def test_refresh_then_read_everything(client):
     assert hist[-1]["date"] == "2026-06-30"
     recent = client.get("/api/risk/history", params={"start": "2026-01-01"}).json()
     assert all(p["date"] >= "2026-01-01" for p in recent)
+    # The high is the running max of closes so far, including closes before `start`.
+    full = client.get("/api/risk/history", params={"max_points": 20000}).json()
+    running = None
+    for p in full:
+        if p["spx"] is not None:
+            running = p["spx"] if running is None else max(running, p["spx"])
+        assert p["spx_high"] == running
+    by_date = {p["date"]: p["spx_high"] for p in full}
+    assert recent[0]["spx_high"] == by_date[recent[0]["date"]]
 
     bt = client.get("/api/backtest").json()
     assert bt["alert_threshold"] == 50

@@ -61,7 +61,7 @@ export default function App() {
           <>
             <ScoreSummary latest={latest} preview={preview} />
             <ChangesCard asOf={`${latest.date}:${lastRun?.id ?? ""}`} />
-            <HistoryChart asOf={latest.date} alertThreshold={latest.alert_threshold} />
+            <HistoryChart asOf={latest.date} episodes={backtest?.episodes ?? []} />
             <IndicatorGrid indicators={latest.indicators} />
           </>
         )}

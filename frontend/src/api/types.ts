@@ -181,6 +181,7 @@ export interface HistoryPoint {
   date: string;
   score: number | null;
   spx: number | null;
+  spx_high?: number | null; // S&P all-time high as of this date
 }
 
 export interface RunStatus {

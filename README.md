@@ -265,7 +265,7 @@ nothing feeds the crash-risk score.
 | GET | `/api/health` | Liveness |
 | GET | `/api/status` | Running flag, last run, next scheduled run |
 | GET | `/api/risk/latest` | Latest composite, band, group scores, all indicator readings |
-| GET | `/api/risk/history?start=&end=&max_points=` | Daily score + S&P 500 (downsampled) |
+| GET | `/api/risk/history?start=&end=&max_points=` | Daily score + S&P 500 and its all-time high to date (downsampled) |
 | GET | `/api/risk/changes?days=1` | Score change vs. N trading days earlier, split into each indicator's contribution |
 | GET | `/api/risk/preview` | Futures preview: score if the market closed at current futures/VIX levels (not stored) |
 | GET | `/api/recession` | Recession odds: our yield-curve model, the NY Fed model, prediction markets, track record |

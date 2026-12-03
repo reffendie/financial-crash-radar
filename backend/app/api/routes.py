@@ -9,7 +9,7 @@ from datetime import date
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.config import Settings
@@ -272,8 +272,18 @@ def risk_history(
     if end:
         stmt = stmt.where(RiskScore.date <= end)
     rows = session.execute(stmt).all()
-    sampled = downsample_min_max(rows, max_points, key=lambda r: r.score)
-    return [HistoryPoint(date=r.date, score=r.score, spx=r.spx) for r in sampled]
+    # Running all-time high, so the chart can show "% below high" on any range. It is seeded
+    # with the high before `start` and taken over full daily rows before downsampling, so it
+    # is exact and only uses closes up to each date.
+    high = None
+    if start:
+        high = session.scalar(select(func.max(RiskScore.spx)).where(RiskScore.date < start))
+    points = []
+    for r in rows:
+        if r.spx is not None:
+            high = r.spx if high is None else max(high, r.spx)
+        points.append(HistoryPoint(date=r.date, score=r.score, spx=r.spx, spx_high=high))
+    return downsample_min_max(points, max_points, key=lambda p: p.score)
 
 
 def downsample_min_max(rows: list, max_points: int, key) -> list:

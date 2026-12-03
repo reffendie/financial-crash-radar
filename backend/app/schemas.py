@@ -190,6 +190,7 @@ class HistoryPoint(BaseModel):
     date: date
     score: float | None
     spx: float | None
+    spx_high: float | None = None  # S&P all-time high as of this date (closes so far)
 
 
 class RunStatus(BaseModel):
