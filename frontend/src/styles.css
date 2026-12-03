@@ -243,3 +243,19 @@ a { color: var(--navy); }
 .driver-pill.watch { background: #fff4e0; color: #b35c00; }
 .driver-pill.stressed { background: #ffe8e8; color: #b42318; }
 .driver-pill.no-data { background: #f1f3f5; color: #6c757d; }
+
+/* Outlook page */
+.pos { color: #2f9e6b; }
+.neg { color: #c92a2a; }
+.tag { display: inline-block; margin-left: 0.4rem; font-size: 0.68rem; font-weight: 700; padding: 0.05rem 0.4rem; border-radius: 5px; background: var(--navy); color: #fff; vertical-align: middle; }
+.tag.group-defensive { background: #e6fcf5; color: #087f5b; }
+.tag.group-cyclical { background: #fff4e6; color: #a34100; }
+.tag.group-sensitive { background: #edf2fa; color: var(--navy); }
+.drivers.compact { max-width: 36rem; }
+.events { list-style: none; padding: 0; margin: 0.5rem 0; display: flex; flex-direction: column; gap: 0.5rem; }
+.events li { display: grid; grid-template-columns: 9rem 1fr; gap: 0.75rem; align-items: baseline; }
+.event-date { font-weight: 600; white-space: nowrap; }
+.th-sort { border: 0; background: transparent; padding: 0; font: inherit; color: inherit; font-weight: 600; white-space: nowrap; }
+.th-sort:hover { color: var(--text); }
+.sectors td:first-child { white-space: nowrap; }
+.band-dot { display: inline-block; width: 0.6rem; height: 0.6rem; border-radius: 50%; }

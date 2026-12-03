@@ -21,6 +21,7 @@ backend/   Python 3.11+ FastAPI + pandas + SQLAlchemy   → API, risk engine, sc
              app/indicators/  the 9 indicator definitions (one place to tune/add signals)
              app/fed/         Inflation & Fed page: FOMC calendar, FedWatch math, Taylor rule
              app/recession/   Recession odds page: yield-curve models, prediction markets
+             app/outlook/     Outlook page: next-week range/odds, events, sectors, new-cash timing
              app/services/    pipeline orchestration, daily APScheduler job, futures preview
              app/api/         REST endpoints
              tests/           pytest suite (runs fully offline on demo data)
@@ -229,6 +230,34 @@ It's separate from the crash-risk score: nothing is stored, and nothing feeds th
 and the fitted model are cached for 6 hours, market prices for 10 minutes. It needs live data
 (unavailable in demo mode). Code: `backend/app/recession/`.
 
+## Outlook page
+
+`#/outlook` answers "what conditions am I putting new money into this week?" It does **not** call
+next week's direction: the S&P 500 rose in about 57% of weeks since 1990, and no public signal
+beats that by enough to matter. What it shows instead (code: `backend/app/outlook/`):
+
+* **Next-week range:** the VIX's textbook 1-week move (VIX × √(5/252)) overstates real moves
+  (about 83% of weeks, not 68%, stayed inside ±1 standard deviation), so the range is calibrated: every
+  past weekly move is divided by the VIX-implied move at the time, and the middle 68% / 90% of
+  those ratios are scaled by today's VIX. When realized 20-day volatility runs 10+ points above
+  the VIX, a warning shows how often similar past weeks fell below the 90% range.
+* **Big-week odds by VIX level:** how often a week fell 3%+, fell 5%+ or rose 3%+, grouped by the
+  VIX at its start. A high VIX raises the odds of big up weeks as much as big down weeks. A real-time
+  replay (only outcomes known at the time, non-overlapping weeks) reports Brier skill against the
+  all-weeks average and a calibration table: small but positive skill.
+* **Scheduled events** in the next 7 days: FOMC decisions (`fed/calendar.py`), CPI, jobs, PCE and
+  GDP release dates from FRED's release calendar, and quarterly options expiry. No earnings dates.
+* **Sectors:** the 11 SPDR sector ETFs (dividend-adjusted): returns, 12-month return vs the S&P 500,
+  price vs 200-day average, drawdown from the 52-week high, volatility, 2-year weekly beta, and
+  average move in weeks the S&P fell 3%+ relative to the S&P's. No valuation (no free P/E history).
+* **Lump sum vs. spreading in:** for every month since 1993, investing all at once in SPY vs 1/12 a
+  month over 12 months (cash earning the 3-month T-bill rate), valued 12 months later and grouped
+  by the crash radar's band on the start date. Overall all-at-once won about three times in four;
+  starting in the High band it won well under half, but those rows rest on a few overlapping episodes.
+
+Live data only (unavailable in demo mode). Prices are memoised for an hour; nothing is stored, and
+nothing feeds the crash-risk score.
+
 ## API
 
 | Method | Path | Description |
@@ -240,6 +269,7 @@ and the fitted model are cached for 6 hours, market prices for 10 minutes. It ne
 | GET | `/api/risk/changes?days=1` | Score change vs. N trading days earlier, split into each indicator's contribution |
 | GET | `/api/risk/preview` | Futures preview: score if the market closed at current futures/VIX levels (not stored) |
 | GET | `/api/recession` | Recession odds: our yield-curve model, the NY Fed model, prediction markets, track record |
+| GET | `/api/outlook` | Next-week range and big-move odds, scheduled events, sectors, lump sum vs. spreading in |
 | GET | `/api/fed` | Inflation measures, expectations, Taylor rule, market-implied FOMC odds and rate path |
 | GET | `/api/backtest` | Threshold stats and bear-market episodes |
 | POST | `/api/refresh` | Start a pipeline run (202; 409 if one is already running) |

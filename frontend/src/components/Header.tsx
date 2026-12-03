@@ -26,6 +26,9 @@ export function Header({ status, refreshing, onRefresh, page }: Props) {
         <a href="#" aria-current={onRadar ? "page" : undefined}>
           Crash radar
         </a>
+        <a href="#/outlook" aria-current={page === "outlook" ? "page" : undefined}>
+          Outlook
+        </a>
         <a href="#/recession" aria-current={page === "recession" ? "page" : undefined}>
           Recession odds
         </a>

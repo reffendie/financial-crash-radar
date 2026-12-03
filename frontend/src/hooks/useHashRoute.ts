@@ -4,12 +4,14 @@ export type Route =
   | { page: "dashboard" }
   | { page: "fed" }
   | { page: "recession" }
+  | { page: "outlook" }
   | { page: "help"; section: string | null };
 
-/** Tiny hash router: "" → dashboard, "#/fed", "#/recession", "#/help[/<key>]" → help over the dashboard. */
+/** Tiny hash router: "" → dashboard, "#/fed", "#/recession", "#/outlook", "#/help[/<key>]" → help over the dashboard. */
 function parse(hash: string): Route {
   if (/^#\/fed\/?$/.test(hash)) return { page: "fed" };
   if (/^#\/recession\/?$/.test(hash)) return { page: "recession" };
+  if (/^#\/outlook\/?$/.test(hash)) return { page: "outlook" };
   const m = hash.match(/^#\/help(?:\/([\w-]+))?\/?$/);
   return m ? { page: "help", section: m[1] ?? null } : { page: "dashboard" };
 }

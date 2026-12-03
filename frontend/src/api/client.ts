@@ -2,6 +2,7 @@ import type {
   Backtest,
   FedDashboard,
   HistoryPoint,
+  OutlookPage,
   RecessionPage,
   RiskChanges,
   RiskLatest,
@@ -39,6 +40,7 @@ export const api = {
   latest: () => request<RiskLatest>("/risk/latest"),
   preview: () => request<RiskPreview>("/risk/preview"),
   recession: () => request<RecessionPage>("/recession"),
+  outlook: () => request<OutlookPage>("/outlook"),
   changes: (days: number) => request<RiskChanges>(`/risk/changes?days=${days}`),
   fed: () => request<FedDashboard>("/fed"),
   history: (start?: string, maxPoints = 1500) => {

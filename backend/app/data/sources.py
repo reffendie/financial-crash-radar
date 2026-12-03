@@ -20,6 +20,7 @@ from app.data.catalog import SERIES, SeriesSpec
 logger = logging.getLogger(__name__)
 
 FRED_URL = "https://api.stlouisfed.org/fred/series/observations"
+FRED_RELEASE_DATES_URL = "https://api.stlouisfed.org/fred/release/dates"
 # ALFRED: ask for every vintage ever published, and only each observation's first release.
 ALFRED_ALL_START = "1776-07-04"
 ALFRED_ALL_END = "9999-12-31"
@@ -165,6 +166,23 @@ class FredClient:
         backfill = backfill[backfill.index < first_release]
         return pd.concat([backfill, releases])
 
+    def release_dates(self, release_id: int, start: date, end: date) -> list[date]:
+        """Publication dates of a FRED release (e.g. 10 = CPI) between start and end,
+        including scheduled future dates that FRED already knows about."""
+        rows = self._request(
+            FRED_RELEASE_DATES_URL,
+            "release_dates",
+            f"release {release_id}",
+            {
+                "release_id": release_id,
+                "realtime_start": start.isoformat(),
+                "realtime_end": end.isoformat(),
+                "include_release_dates_with_no_data": "true",
+                "sort_order": "asc",
+            },
+        )
+        return sorted({date.fromisoformat(r["date"]) for r in rows})
+
     def _get_rows(
         self,
         series_id: str,
@@ -172,23 +190,39 @@ class FredClient:
         retries: int | None = None,
         **extra: str | int,
     ) -> list[dict]:
-        params = {"series_id": series_id, "api_key": self._api_key, "file_type": "json", **extra}
+        return self._request(
+            FRED_URL,
+            "observations",
+            f"series {series_id}",
+            {"series_id": series_id, **extra},
+            timeout,
+            retries,
+        )
+
+    def _request(
+        self,
+        url: str,
+        result_key: str,
+        label: str,
+        extra: dict[str, str | int],
+        timeout: float | None = None,
+        retries: int | None = None,
+    ) -> list[dict]:
+        params = {**extra, "api_key": self._api_key, "file_type": "json"}
         timeout = timeout or self._timeout
         retries = retries or self._retries
         last_error: Exception | None = None
         for attempt in range(1, retries + 1):
             try:
-                resp = httpx.get(FRED_URL, params=params, timeout=timeout)
+                resp = httpx.get(url, params=params, timeout=timeout)
                 resp.raise_for_status()
-                return resp.json()["observations"]
+                return resp.json()[result_key]
             except (httpx.HTTPError, KeyError, ValueError) as exc:
                 last_error = exc
-                logger.warning(
-                    "FRED %s attempt %d failed: %s", series_id, attempt, self._redact(exc)
-                )
+                logger.warning("FRED %s attempt %d failed: %s", label, attempt, self._redact(exc))
                 if attempt < retries:
                     time.sleep(2**attempt)
-        raise DataSourceError(f"FRED series {series_id} failed: {self._redact(last_error)}")
+        raise DataSourceError(f"FRED {label} failed: {self._redact(last_error)}")
 
     def _redact(self, exc: Exception | None) -> str:
         """httpx error messages include the request URL, which contains the API key."""

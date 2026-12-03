@@ -1,6 +1,7 @@
 import { BacktestPanel } from "./components/BacktestPanel";
 import { ChangesCard } from "./components/ChangesCard";
 import { FedPage } from "./components/FedPage";
+import { OutlookPage } from "./components/OutlookPage";
 import { RecessionPage } from "./components/RecessionPage";
 import { Header } from "./components/Header";
 import { HistoryChart } from "./components/HistoryChart";
@@ -26,6 +27,8 @@ export default function App() {
           <FedPage />
         ) : route.page === "recession" ? (
           <RecessionPage />
+        ) : route.page === "outlook" ? (
+          <OutlookPage />
         ) : (
           <>
         {error && (

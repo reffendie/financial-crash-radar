@@ -8,6 +8,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 
+import pandas as pd
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import func, select
@@ -17,6 +18,7 @@ from app.config import Settings, get_settings
 from app.data.sources import FredClient
 from app.db import PipelineRun, RiskScore, make_engine, make_session_factory
 from app.fed.service import FedService, FuturesSource, YahooFedFunds
+from app.outlook.service import OutlookService, YahooCloses
 from app.recession.markets import Kalshi, MarketSource, Polymarket
 from app.recession.service import RecessionService
 from app.services.pipeline import PipelineService, make_data_source
@@ -30,6 +32,7 @@ def create_app(
     quote_source: QuoteSource | None = None,
     fed_service: FedService | None = None,
     recession_service: RecessionService | None = None,
+    outlook_service: OutlookService | None = None,
 ) -> FastAPI:
     settings = settings or get_settings()
     logging.basicConfig(
@@ -54,6 +57,9 @@ def create_app(
         )
         app.state.fed = fed_service or _make_fed_service(settings)
         app.state.recession = recession_service or _make_recession_service(settings)
+        app.state.outlook = outlook_service or OutlookService(
+            _live_fred(settings), YahooCloses(), lambda: _bands(session_factory)
+        )
         app.state.scheduler = None
 
         # A run left "running" by a killed process (OOM, pod replaced) can never finish.
@@ -109,6 +115,15 @@ def create_app(
     )
     app.include_router(router)
     return app
+
+
+def _bands(session_factory) -> pd.Series:
+    """Crash-radar band by date, as scored at the time (for the Outlook page)."""
+    with session_factory() as s:
+        rows = s.execute(
+            select(RiskScore.date, RiskScore.band).where(RiskScore.band.is_not(None))
+        ).all()
+    return pd.Series({pd.Timestamp(d): b for d, b in rows}, dtype=object)
 
 
 def _live_fred(settings: Settings) -> FredClient | None:

@@ -338,3 +338,126 @@ class FedDashboard(BaseModel):
     meetings: list[MeetingPath] = []
     history: list[FedHistoryPoint] = []
     tariffs: TariffImpact | None = None
+
+
+# --- Outlook page -----------------------------------------------------------------------------
+
+
+class OutlookRange(BaseModel):
+    label: str  # e.g. "2 weeks in 3"
+    coverage: float  # share of past weeks inside the range
+    low_pct: float | None
+    high_pct: float | None
+    low_level: float | None
+    high_level: float | None
+
+
+class OutlookVolGap(BaseModel):
+    """Recent realized volatility far above the VIX: the VIX may be lagging."""
+
+    realized: float
+    vix: float
+    n_days: int  # past days with a similar gap
+    below_low: float | None  # share of those weeks that fell below the 9-in-10 range
+    expected_below_low: float  # the usual share (5%)
+
+
+class OutlookRangeBlock(BaseModel):
+    """Calibrated next-week range for the S&P 500. A size, not a direction."""
+
+    as_of: date
+    spx: float
+    vix: float
+    implied_move_pct: float  # textbook 1-sigma 5-day move from the VIX
+    textbook_coverage: float  # share of past weeks that stayed inside the textbook ±1 sigma
+    realized_vol_20d: float | None
+    ranges: list[OutlookRange]
+    since: date
+    n_days: int
+    vol_gap: OutlookVolGap | None = None
+
+
+class OutlookOddsRow(BaseModel):
+    label: str
+    vix_low: float | None
+    vix_high: float | None
+    n_days: int
+    p_down3: float | None
+    p_down5: float | None
+    p_up3: float | None
+    current: bool
+
+
+class OutlookCalibrationRow(BaseModel):
+    label: str
+    n: int
+    predicted: float | None
+    actual: float | None
+
+
+class OutlookOdds(BaseModel):
+    rows: list[OutlookOddsRow]
+    base: OutlookOddsRow
+    skill_down3: float | None  # Brier skill vs the all-weeks average, out of sample
+    skill_down5: float | None
+    skill_up3: float | None
+    calibration: list[OutlookCalibrationRow]
+    oos_since: date | None
+    oos_weeks: int
+
+
+class OutlookEvent(BaseModel):
+    date: date
+    time_et: str | None
+    kind: str  # fomc | cpi | jobs | pce | gdp | expiry
+    label: str
+    note: str
+
+
+class OutlookSector(BaseModel):
+    ticker: str
+    name: str
+    group: str  # benchmark | cyclical | sensitive | defensive
+    since: date
+    r_1w: float | None
+    r_1m: float | None
+    r_3m: float | None
+    r_12m: float | None
+    rel_12m: float | None  # 12-month return minus the S&P 500's
+    vs_200d: float | None  # price vs its 200-day average
+    drawdown: float | None  # from its 52-week high
+    vol_3m: float | None  # annualised
+    beta: float | None  # 2 years of weekly returns vs SPY
+    bad_week_capture: float | None  # avg move in S&P -3% weeks / the S&P's avg move
+    bad_weeks: int
+
+
+class OutlookCashRow(BaseModel):
+    band: str | None  # None = all start months
+    n: int
+    lump_win_rate: float | None
+    median_edge: float | None  # lump sum minus 12 installments, after 12 months
+    lump_median: float | None
+    spread_median: float | None
+    lump_worst: float | None
+    spread_worst: float | None
+
+
+class OutlookCash(BaseModel):
+    rows: list[OutlookCashRow]
+    since: date | None
+    until: date | None
+    current_band: str | None
+
+
+class OutlookPage(BaseModel):
+    available: bool
+    reason: str | None = None
+    as_of: date | None = None
+    range: OutlookRangeBlock | None = None
+    odds: OutlookOdds | None = None
+    events: list[OutlookEvent] = []
+    events_error: str | None = None
+    sectors: list[OutlookSector] = []
+    cash: OutlookCash | None = None
+    fetched_at: datetime | None = None

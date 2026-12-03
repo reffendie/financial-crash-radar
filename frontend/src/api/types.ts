@@ -360,3 +360,123 @@ export interface FedDashboard {
   history: FedHistoryPoint[];
   tariffs: TariffImpact | null;
 }
+
+// --- Outlook page (mirrors backend/app/schemas.py) ---------------------------------------------
+
+export interface OutlookRange {
+  label: string;
+  coverage: number;
+  low_pct: number | null;
+  high_pct: number | null;
+  low_level: number | null;
+  high_level: number | null;
+}
+
+/** Recent realized volatility far above the VIX: the VIX may be lagging. */
+export interface OutlookVolGap {
+  realized: number;
+  vix: number;
+  n_days: number;
+  below_low: number | null;
+  expected_below_low: number;
+}
+
+export interface OutlookRangeBlock {
+  as_of: string;
+  spx: number;
+  vix: number;
+  implied_move_pct: number;
+  textbook_coverage: number;
+  realized_vol_20d: number | null;
+  ranges: OutlookRange[];
+  since: string;
+  n_days: number;
+  vol_gap: OutlookVolGap | null;
+}
+
+export interface OutlookOddsRow {
+  label: string;
+  vix_low: number | null;
+  vix_high: number | null;
+  n_days: number;
+  p_down3: number | null;
+  p_down5: number | null;
+  p_up3: number | null;
+  current: boolean;
+}
+
+export interface OutlookCalibrationRow {
+  label: string;
+  n: number;
+  predicted: number | null;
+  actual: number | null;
+}
+
+export interface OutlookOdds {
+  rows: OutlookOddsRow[];
+  base: OutlookOddsRow;
+  skill_down3: number | null;
+  skill_down5: number | null;
+  skill_up3: number | null;
+  calibration: OutlookCalibrationRow[];
+  oos_since: string | null;
+  oos_weeks: number;
+}
+
+export interface OutlookEvent {
+  date: string;
+  time_et: string | null;
+  kind: "fomc" | "cpi" | "jobs" | "pce" | "gdp" | "expiry";
+  label: string;
+  note: string;
+}
+
+export interface OutlookSector {
+  ticker: string;
+  name: string;
+  group: "benchmark" | "cyclical" | "sensitive" | "defensive";
+  since: string;
+  r_1w: number | null;
+  r_1m: number | null;
+  r_3m: number | null;
+  r_12m: number | null;
+  rel_12m: number | null;
+  vs_200d: number | null;
+  drawdown: number | null;
+  vol_3m: number | null;
+  beta: number | null;
+  bad_week_capture: number | null;
+  bad_weeks: number;
+}
+
+export interface OutlookCashRow {
+  band: Band | null;
+  n: number;
+  lump_win_rate: number | null;
+  median_edge: number | null;
+  lump_median: number | null;
+  spread_median: number | null;
+  lump_worst: number | null;
+  spread_worst: number | null;
+}
+
+export interface OutlookCash {
+  rows: OutlookCashRow[];
+  since: string | null;
+  until: string | null;
+  current_band: Band | null;
+}
+
+/** Next-week range and big-move odds, events, sectors, new-cash timing. Not a direction call. */
+export interface OutlookPage {
+  available: boolean;
+  reason: string | null;
+  as_of: string | null;
+  range: OutlookRangeBlock | null;
+  odds: OutlookOdds | null;
+  events: OutlookEvent[];
+  events_error: string | null;
+  sectors: OutlookSector[];
+  cash: OutlookCash | null;
+  fetched_at: string | null;
+}

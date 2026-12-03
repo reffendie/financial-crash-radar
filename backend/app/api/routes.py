@@ -17,12 +17,14 @@ from app.db import PipelineRun, RiskScore
 from app.engine.attribution import contributions
 from app.fed.service import FedService
 from app.indicators import INDICATORS
+from app.outlook.service import OutlookService
 from app.recession.service import RecessionService
 from app.schemas import (
     FedDashboard,
     HistoryPoint,
     IndicatorChange,
     IndicatorReading,
+    OutlookPage,
     PreviewIndicator,
     PreviewInput,
     RecessionPage,
@@ -75,6 +77,13 @@ def get_recession(request: Request) -> RecessionService:
 
 
 RecessionDep = Annotated[RecessionService, Depends(get_recession)]
+
+
+def get_outlook(request: Request) -> OutlookService:
+    return request.app.state.outlook
+
+
+OutlookDep = Annotated[OutlookService, Depends(get_outlook)]
 
 
 def _latest_run(session: Session) -> PipelineRun | None:
@@ -297,6 +306,14 @@ def recession_page(recession: RecessionDep) -> RecessionPage:
     """Recession odds 6/12 months ahead: our yield-curve model, the NY Fed model and prediction
     markets. Separate from the crash-risk score; nothing here is stored."""
     return RecessionPage.model_validate(recession.get())
+
+
+@router.get("/outlook", response_model=OutlookPage)
+def outlook_page(outlook: OutlookDep) -> OutlookPage:
+    """Next-week S&P 500 range and big-move odds, scheduled events, sectors, and how lump-sum
+    investing compared with spreading in. Historical frequencies, not a direction forecast;
+    nothing here is stored."""
+    return OutlookPage.model_validate(outlook.get())
 
 
 @router.get("/fed", response_model=FedDashboard)
