@@ -25,12 +25,36 @@ interface Props {
   alertThreshold: number;
 }
 
+/**
+ * First date of each calendar year, thinned to at most ~12 labels. Year-only labels on
+ * Recharts' evenly spaced ticks can repeat a year (two ticks in 2017); anchoring ticks to
+ * year starts makes each label appear once.
+ */
+function firstOfEachYear(dates: string[]): string[] {
+  const starts: string[] = [];
+  let prev = "";
+  for (const d of dates) {
+    const y = d.slice(0, 4);
+    if (y !== prev) starts.push(d);
+    prev = y;
+  }
+  // A range starting late in a year (10Y from Dec 2016) would put that year's label right
+  // next to the following one; skip a partial first year.
+  if (starts.length > 1 && starts[0].slice(5, 7) > "03") starts.shift();
+  const step = Math.ceil(starts.length / 12);
+  return starts.filter((_, i) => i % step === 0);
+}
+
 export function HistoryChart({ asOf, alertThreshold }: Props) {
   const [range, setRange] = useState<(typeof RANGES)[number]["label"]>("10Y");
   const years = RANGES.find((r) => r.label === range)?.years ?? null;
   const start = useMemo(() => (years ? yearsAgo(years) : undefined), [years]);
   const { data, error } = useHistory(start, asOf);
   const longRange = years == null || years >= 10;
+  const yearTicks = useMemo(
+    () => (longRange && data ? firstOfEachYear(data.map((p) => p.date)) : undefined),
+    [longRange, data],
+  );
 
   return (
     <section className="card">
@@ -67,6 +91,7 @@ export function HistoryChart({ asOf, alertThreshold }: Props) {
               <CartesianGrid stroke="#e9ecef" vertical={false} />
               <XAxis
                 dataKey="date"
+                ticks={yearTicks}
                 tickFormatter={(d: string) => (longRange ? d.slice(0, 4) : d.slice(0, 7))}
                 minTickGap={40}
                 tick={{ fontSize: 12 }}

@@ -118,6 +118,23 @@ function NextMeetingCard({ data }: { data: FedDashboard }) {
   );
 }
 
+/**
+ * Y-axis for the rate path, snapped to 25 bp (one hike or cut) so ticks land on round
+ * rates. A padded "dataMin - x" domain gives odd labels like 3.74% and lets Recharts
+ * drop ticks unevenly. Steps widen to 50 bp when the path spans more than 1.5 points.
+ */
+function rateAxis(rates: number[]): { domain: [number, number]; ticks: number[] } | null {
+  if (!rates.length) return null;
+  const lo = Math.min(...rates) - 0.05;
+  const hi = Math.max(...rates) + 0.05;
+  const step = hi - lo > 1.5 ? 0.5 : 0.25;
+  const min = Math.floor(lo / step) * step;
+  const max = Math.ceil(hi / step) * step;
+  const ticks: number[] = [];
+  for (let v = min; v <= max + 1e-9; v += step) ticks.push(Math.round(v * 100) / 100);
+  return { domain: [min, max], ticks };
+}
+
 function RatePathCard({ data }: { data: FedDashboard }) {
   if (!data.meetings.length) return null;
   const start = data.futures_start_rate;
@@ -125,6 +142,7 @@ function RatePathCard({ data }: { data: FedDashboard }) {
     { label: "Now", rate: start },
     ...data.meetings.map((m) => ({ label: fmtDate(m.date), rate: m.implied_rate })),
   ];
+  const axis = rateAxis(points.map((p) => p.rate).filter((r): r is number => r != null));
   return (
     <section className="card">
       <div className="section-head">
@@ -141,7 +159,8 @@ function RatePathCard({ data }: { data: FedDashboard }) {
             <CartesianGrid stroke="#eef1f5" vertical={false} />
             <XAxis dataKey="label" tick={{ fontSize: 11 }} interval={0} angle={-20} textAnchor="end" height={50} />
             <YAxis
-              domain={["dataMin - 0.15", "dataMax + 0.15"]}
+              domain={axis ? axis.domain : ["auto", "auto"]}
+              ticks={axis?.ticks}
               tickFormatter={(v: number) => `${v.toFixed(2)}%`}
               tick={{ fontSize: 11 }}
               width={56}
@@ -414,7 +433,14 @@ function TariffCard({ t }: { t: TariffImpact }) {
       <ResponsiveContainer width="100%" height={220}>
         <ComposedChart data={t.history} margin={{ top: 10, right: 16, bottom: 0, left: 0 }}>
           <CartesianGrid stroke="#eef1f5" vertical={false} />
-          <XAxis dataKey="date" tickFormatter={(d: string) => d.slice(0, 4)} tick={{ fontSize: 11 }} minTickGap={40} />
+          {/* Quarterly data: tick only Q1 dates so each year is labelled once. */}
+          <XAxis
+            dataKey="date"
+            ticks={t.history.filter((p) => p.date.slice(5, 7) === "01").map((p) => p.date)}
+            tickFormatter={(d: string) => d.slice(0, 4)}
+            tick={{ fontSize: 11 }}
+            minTickGap={20}
+          />
           <YAxis tickFormatter={(v: number) => `${v}%`} tick={{ fontSize: 11 }} width={44} />
           <Tooltip
             labelFormatter={(d) => fmtQuarter(String(d))}
